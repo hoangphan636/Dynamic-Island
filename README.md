@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="crates/aura-ui/assets/aura-logo.png" alt="AURA Desktop Logo" width="88" />
+
 # ✨ AURA Desktop
 
 **A native Windows Dynamic Island & macOS-inspired Glass Dock — crafted in Rust and Slint.**
@@ -14,6 +16,22 @@
 ### ⬇️ [Download `aura-desktop.exe` (Windows x64 Release — ~16 MB)](./target/release/aura-desktop.exe)
 
 *Zero installer required · Single portable native executable · Built with LTO & stripped symbols*
+
+<br />
+
+<img src="docs/assets/aura-showcase.jpg" alt="AURA Desktop Showcase" width="100%" />
+
+</div>
+
+---
+
+## Live Demo
+
+<div align="center">
+
+<img src="docs/assets/aura-demo.gif" alt="AURA Desktop Dynamic Island Live Demo" width="828" />
+
+*Hovering and interacting with the native Rust + Slint Dynamic Island overlay on Windows*
 
 </div>
 

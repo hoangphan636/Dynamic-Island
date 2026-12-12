@@ -1,0 +1,97 @@
+// Centralized AURA Desktop Design System Tokens.
+// No component may use hardcoded color hexes, arbitrary spacing, or unscaled radii.
+
+export global AuraTheme {
+    // A. Semantic Color System (18 tokens + foreground contrast)
+    in-out property <color> background-primary: #0e1015;
+    in-out property <color> background-secondary: #141720;
+    in-out property <color> background-tertiary: #1b1f2b;
+    in-out property <color> surface-primary: #171a23;
+    in-out property <color> surface-secondary: #1f2330;
+    in-out property <color> surface-elevated: #222736fa;
+    in-out property <color> surface-glass: #080a10eb;
+    in-out property <color> text-primary: #f5f7fa;
+    in-out property <color> text-secondary: #9ca3b4;
+    in-out property <color> text-tertiary: #6b7385;
+    in-out property <color> border-subtle: #ffffff16;
+    in-out property <color> border-default: #ffffff28;
+    in-out property <color> accent-primary: #3b82f6;
+    in-out property <color> accent-secondary: #60a5fa;
+    in-out property <color> accent-foreground: #ffffff;
+    in-out property <color> status-success: #22c55e;
+    in-out property <color> status-warning: #f59e0b;
+    in-out property <color> status-error: #ef4444;
+    in-out property <color> status-info: #38bdf8;
+
+    // Theme metadata
+    in-out property <bool> is-light: false;
+    in-out property <int> theme-index: 0;
+    in-out property <string> theme-name: "Midnight Glass";
+    in-out property <bool> reduced-motion: false;
+
+    // Derived state fills (automatically adapt to dark & light themes)
+    out property <color> state-subtle: text-primary.with-alpha(is-light ? 0.045 : 0.06);
+    out property <color> state-hover: text-primary.with-alpha(is-light ? 0.085 : 0.11);
+    out property <color> state-pressed: text-primary.with-alpha(is-light ? 0.13 : 0.17);
+    out property <color> focus-ring: accent-primary;
+    out property <color> glass-sheen: is-light ? #ffffff55 : #ffffff14;
+
+    // B. Typography System
+    out property <string> font-sans: "Segoe UI";
+    out property <string> font-icon: "Segoe MDL2 Assets";
+    out property <length> type-display: 28px;
+    out property <length> type-h1: 24px;
+    out property <length> type-h2: 18px;
+    out property <length> type-h3: 15px;
+    out property <length> type-title: 14px;
+    out property <length> type-body-lg: 14px;
+    out property <length> type-body: 13px;
+    out property <length> type-body-sm: 12px;
+    out property <length> type-caption: 11px;
+    out property <length> type-label: 12px;
+    out property <length> type-numeric: 13px;
+
+    // C. Spacing System (4px base grid)
+    out property <length> space-4: 4px;
+    out property <length> space-8: 8px;
+    out property <length> space-12: 12px;
+    out property <length> space-16: 16px;
+    out property <length> space-20: 20px;
+    out property <length> space-24: 24px;
+    out property <length> space-32: 32px;
+    out property <length> space-40: 40px;
+    out property <length> space-48: 48px;
+    out property <length> space-64: 64px;
+
+    // D. Corner Radius System
+    out property <length> radius-sm: 6px;
+    out property <length> radius-md: 10px;
+    out property <length> radius-lg: 14px;
+    out property <length> radius-xl: 20px;
+    out property <length> radius-xxl: 28px;
+    out property <length> radius-pill: 999px;
+
+    // E. Elevation System (Levels 0-5)
+    out property <color> shadow-ambient: is-light ? #0f172a24 : #00000068;
+    out property <color> shadow-strong: is-light ? #0f172a33 : #00000084;
+    out property <length> elev-2-blur: 12px;
+    out property <length> elev-3-blur: 16px;
+    out property <length> elev-4-blur: 22px;
+    out property <length> elev-5-blur: 26px;
+
+    // F. Motion System (zeroed automatically when Reduced Motion is active)
+    out property <duration> motion-micro: reduced-motion ? 0ms : 120ms;
+    out property <duration> motion-hover: reduced-motion ? 0ms : 150ms;
+    out property <duration> motion-dock: reduced-motion ? 0ms : 170ms;
+    out property <duration> motion-panel: reduced-motion ? 0ms : 220ms;
+    out property <duration> motion-island: reduced-motion ? 0ms : 280ms;
+}
+
+
+export struct ForecastDayModel {
+    day: string,
+    icon-kind: int,
+    max-temp: string,
+    min-temp: string,
+    is-today: bool,
+}

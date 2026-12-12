@@ -1,0 +1,1845 @@
+import { AuraTheme, ForecastDayModel } from "theme.slint";
+import {
+    Badge, Glyph, IconButton, IslandContainer, NotificationCard, ProgressIndicator
+} from "components.slint";
+
+// Expressive vector weather icon matching the reference card (0=Sun, 1=PartlyCloudy, 2=Cloudy, 3=Rain, 4=Storm).
+component WeatherIcon inherits Rectangle {
+    in property <int> kind: 1;
+    in property <length> size: 28px;
+    width: root.size;
+    height: root.size * 0.85;
+    background: transparent;
+
+    // Glowing Sun (Clear or Partly Cloudy)
+    if root.kind == 0 || root.kind == 1 : Rectangle {
+        x: root.kind == 0 ? (parent.width - self.width) / 2 : parent.width * 0.36;
+        y: root.kind == 0 ? (parent.height - self.height) / 2 : parent.height * 0.04;
+        width: root.kind == 0 ? root.size * 0.58 : root.size * 0.44;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: @linear-gradient(145deg, #fbbf24 0%, #f97316 100%);
+        drop-shadow-blur: 10px;
+        drop-shadow-color: #f59e0b88;
+    }
+
+    // Layered Cloud (Partly Cloudy, Cloudy, Rain, Storm)
+    if root.kind >= 1 : Rectangle {
+        x: parent.width * 0.10;
+        y: parent.height * 0.34;
+        width: parent.width * 0.80;
+        height: parent.height * 0.46;
+        border-radius: self.height / 2;
+        background: root.kind >= 3
+            ? @linear-gradient(180deg, #94a3b8 0%, #64748b 100%)
+            : @linear-gradient(180deg, #f8fafc 0%, #cbd5e1 100%);
+
+        // Upper cloud puff
+        Rectangle {
+            x: parent.width * 0.18;
+            y: -parent.height * 0.42;
+            width: parent.width * 0.46;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: root.kind >= 3 ? #94a3b8 : #f8fafc;
+        }
+    }
+
+    // Rain drops
+    if root.kind == 3 : HorizontalLayout {
+        x: parent.width * 0.24;
+        y: parent.height * 0.82;
+        width: parent.width * 0.52;
+        height: 4px;
+        spacing: 3px;
+        alignment: center;
+        Rectangle { width: 2px; height: 4px; border-radius: 1px; background: #38bdf8; }
+        Rectangle { width: 2px; height: 4px; border-radius: 1px; background: #38bdf8; }
+        Rectangle { width: 2px; height: 4px; border-radius: 1px; background: #38bdf8; }
+    }
+
+    // Lightning bolt indicator
+    if root.kind == 4 : Rectangle {
+        x: parent.width * 0.44;
+        y: parent.height * 0.72;
+        width: 4px;
+        height: 7px;
+        border-radius: 1px;
+        background: #fbbf24;
+    }
+}
+
+component ControlTile inherits Rectangle {
+    in property <string> glyph;
+    in property <string> caption;
+    in property <bool> active: false;
+    callback clicked();
+
+    accessible-role: button;
+    accessible-label: root.caption;
+
+    border-radius: AuraTheme.radius-lg;
+    background: root.active
+        ? AuraTheme.accent-primary
+        : (ta.pressed ? AuraTheme.state-pressed : (ta.has-hover ? AuraTheme.state-hover : AuraTheme.state-subtle));
+    border-width: focus-scope.has-focus ? 2px : 1px;
+    border-color: focus-scope.has-focus
+        ? AuraTheme.focus-ring
+        : (root.active ? AuraTheme.accent-primary : AuraTheme.border-subtle);
+
+    animate background, border-color { duration: AuraTheme.motion-micro; easing: ease-out; }
+
+    VerticalLayout {
+        alignment: center;
+        spacing: AuraTheme.space-4;
+        Glyph {
+            text: root.glyph;
+            font-size: 16px;
+            color: root.active ? AuraTheme.accent-foreground : AuraTheme.text-primary;
+        }
+        Text {
+            text: root.caption;
+            font-size: AuraTheme.type-caption;
+            font-weight: 600;
+            horizontal-alignment: center;
+            color: root.active ? AuraTheme.accent-foreground : AuraTheme.text-secondary;
+        }
+    }
+
+    focus-scope := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+        ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                focus-scope.focus();
+                root.clicked();
+            }
+        }
+    }
+}
+
+export component DynamicIslandWindow inherits Window {
+    title: "";
+    icon: @image-url("../assets/aura-logo.png");
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    default-font-family: AuraTheme.font-sans;
+    // Window dynamically resizes to active pill bounds so zero invisible area blocks other apps.
+    width: root.pill-width + 8px;
+    height: root.pill-height + 12px;
+
+    in property <bool> is-expanded: false;
+    in property <bool> is-hovered: false;
+    in property <bool> has-notification: false;
+    in property <int> notification-priority: 2;
+    in property <int> pending-notifications: 0;
+    in property <float> notification-progress: 1.0;
+    in property <string> state-label: "Idle";
+    in property <string> clock-text: "00:00";
+    in property <string> date-short: "";
+    in property <string> date-long: "";
+    in property <string> vn-time: "00:00";
+    in property <string> vn-date: "";
+    in property <string> sg-time: "00:00";
+    in property <string> sg-date: "";
+    in property <string> notification-title: "";
+    in property <string> notification-body: "";
+    in property <int> skin-index: 0;
+    in property <float> glass-blur: 16.0;
+    in property <bool> animated-border: true;
+    in property <float> grain-strength: 0.08;
+    in property <string> mode-name: "Focus";
+    in property <int> mode-index: 0;
+    in property <int> mode-quick-index: 0;
+    in property <string> pomodoro-text: "25:00";
+    in-out property <string> focus-task: "Today's main task";
+    in property <string> weather-text: "";
+    in property <string> weather-location: "";
+    in property <string> weather-temp: "--°C";
+    in property <string> weather-condition: "Unavailable";
+    in property <string> weather-wind: "-- km/h";
+    in property <string> weather-feels: "--°C";
+    in property <string> weather-humidity: "--%";
+    in property <string> weather-rain-prob: "0%";
+    in property <string> weather-sunrise: "--:--";
+    in property <string> weather-sunset: "--:--";
+    in property <string> weather-daylight: "-- h -- m";
+    in property <int> weather-icon-kind: 1;
+    in property <[ForecastDayModel]> weather-daily: [];
+    in property <string> weather-uv-rain: "UV --";
+    in property <string> weather-hilo: "";
+    in property <string> weather-updated: "Auto 30m";
+    in-out property <string> weather-query: "";
+    in-out property <bool> show-weather-page: false;
+    in property <bool> media-active: false;
+    in property <bool> media-playing: false;
+    in property <string> media-title: "";
+    in property <string> media-artist: "";
+    in property <string> media-compact-title: "";
+    in property <string> media-source: "Media";
+    in property <int> media-session-count: 1;
+    in property <bool> media-has-artwork: false;
+    in property <image> media-artwork;
+    in property <float> media-progress: 0.0;
+    in property <string> media-pos-text: "00:00";
+    in property <string> media-dur-text: "00:00";
+    in property <string> media-lyric: "";
+    in property <bool> media-is-favorite: false;
+    in property <float> system-volume: 0.5;
+    in-out property <float> system-brightness: 0.8;
+    in property <string> sys-cpu-text: "0%";
+    in property <string> sys-ram-text: "--";
+    in property <string> sys-battery-text: "AC Power";
+    in property <string> net-down-text: "0.0 KB/s";
+    in property <string> net-up-text: "0.0 KB/s";
+    in-out property <bool> show-system-page: false;
+    // 0=none, 1=Sleep, 2=Restart, 3=Shutdown
+    in-out property <int> confirm-power-action: 0;
+    in-out property <bool> media-minimized: false;
+    in property <int> effect-index: 0;
+    in property <float> effect-density: 0.55;
+    in property <float> effect-speed: 0.55;
+    in property <float> effect-opacity: 0.45;
+    in property <bool> lightning-enabled: false;
+    in property <float> effect-phase-a: 0.05;
+    in property <float> effect-phase-b: 0.32;
+    in property <float> effect-phase-c: 0.61;
+    in property <float> effect-phase-d: 0.84;
+    in property <float> lightning-flash: 0.0;
+    callback toggle-expand();
+    callback drag-started();
+    callback drag-moved();
+    callback drag-ended();
+    callback hover-changed(bool);
+    callback dismiss-notification();
+    callback open-settings();
+    callback clean-system();
+    callback refresh-weather();
+    callback set-weather-location(string);
+    callback media-play-pause();
+    callback media-next();
+    callback media-previous();
+    callback media-seek(float);
+    callback media-switch-source();
+    callback media-toggle-favorite();
+    callback set-system-volume(float);
+    callback set-system-brightness(float);
+    callback open-windows-uri(string);
+    callback system-power-lock();
+    callback system-power-sleep();
+    callback system-power-restart();
+    callback system-power-shutdown();
+    callback cycle-theme();
+    callback select-mode(int);
+    callback select-effect(int);
+    callback toggle-pomodoro();
+    callback focus-task-edited(string);
+
+    property <bool> show-expanded: root.is-expanded;
+    property <bool> show-media-page: false;
+    property <bool> show-notification: root.has-notification && !root.is-expanded;
+    property <bool> show-compact: !root.is-expanded && !root.has-notification;
+
+    property <length> pill-width: root.is-expanded
+        ? (root.show-weather-page || root.show-system-page ? 440px : 540px)
+        : (root.has-notification ? 368px : 820px);
+    property <length> pill-height: root.is-expanded
+        ? (root.show-weather-page ? 316px : (root.show-system-page ? 280px : 276px))
+        : (root.has-notification ? 76px : 64px);
+    property <length> pill-radius: root.is-expanded
+        ? AuraTheme.radius-xxl
+        : (root.has-notification ? 24px : 32px);
+
+    root-focus := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                if (root.show-weather-page || root.show-system-page) {
+                    root.show-weather-page = false;
+                    root.show-system-page = false;
+                    root.confirm-power-action = 0;
+                    return accept;
+                }
+                if (root.is-expanded) {
+                    root.toggle-expand();
+                    return accept;
+                }
+                if (root.has-notification) {
+                    root.dismiss-notification();
+                    return accept;
+                }
+            }
+            if (!root.is-expanded && (event.text == Key.Return || event.text == " ")) {
+                root.toggle-expand();
+                return accept;
+            }
+            return reject;
+        }
+
+        pill := IslandContainer {
+            x: (parent.width - self.width) / 2;
+            y: 6px;
+            width: root.pill-width;
+            height: root.pill-height;
+            border-radius: root.pill-radius;
+            drop-shadow-blur: (root.glass-blur + 4.0) * 1px;
+            border-width: 1.5px;
+            border-color: root-focus.has-focus ? AuraTheme.focus-ring : #38bdf899;
+            drop-shadow-color: AuraTheme.shadow-strong;
+            drop-shadow-offset-y: 8px;
+            background: root.skin-index == 3
+                ? @linear-gradient(135deg, AuraTheme.surface-glass 0%, AuraTheme.surface-elevated 45%, AuraTheme.surface-glass 100%)
+                : AuraTheme.surface-glass;
+
+            animate width, height, border-radius {
+                duration: root.is-hovered && root.show-compact ? AuraTheme.motion-hover : AuraTheme.motion-island;
+                easing: cubic-bezier(0.22, 1.0, 0.36, 1.0);
+            }
+            animate border-color { duration: AuraTheme.motion-micro; }
+
+            if root.animated-border : Rectangle {
+                x: -1px;
+                y: -1px;
+                width: parent.width + 2px;
+                height: parent.height + 2px;
+                border-radius: parent.border-radius;
+                border-width: 1px;
+                border-color: AuraTheme.accent-primary.with-alpha(0.65);
+                opacity: root.is-hovered ? 0.95 : 0.45;
+                animate opacity { duration: AuraTheme.motion-hover; easing: ease-out; }
+            }
+
+            if root.grain-strength > 0.01 : Rectangle {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                border-radius: parent.border-radius;
+                background: @linear-gradient(115deg, transparent 0%, white.with-alpha(root.grain-strength) 48%, transparent 100%);
+                opacity: 0.55;
+            }
+
+            // Stage 1 ambient effects: Off, Bubbles, Thunderstorm, Autumn Leaves.
+            if root.effect-index == 1 : Rectangle {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                border-radius: parent.border-radius;
+                opacity: root.effect-opacity;
+                Image {
+                    y: root.effect-phase-a * parent.height - parent.height;
+                    width: parent.width;
+                    height: parent.height;
+                    source: @image-url("../assets/bubbles.svg");
+                }
+                Image {
+                    y: root.effect-phase-b * parent.height;
+                    width: parent.width;
+                    height: parent.height;
+                    source: @image-url("../assets/bubbles.svg");
+                    opacity: root.effect-density;
+                }
+            }
+
+            if root.effect-index == 2 : Rectangle {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                border-radius: parent.border-radius;
+                opacity: root.effect-opacity;
+                background: @linear-gradient(180deg, #263449 0%, transparent 72%);
+                Image { y: root.effect-phase-a * parent.height - parent.height; width: parent.width; height: parent.height; source: @image-url("../assets/storm.svg"); }
+                Image { y: root.effect-phase-b * parent.height; width: parent.width; height: parent.height; source: @image-url("../assets/storm.svg"); opacity: root.effect-density; }
+            }
+
+            if root.effect-index == 3 : Rectangle {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                border-radius: parent.border-radius;
+                opacity: root.effect-opacity;
+                Image { y: root.effect-phase-a * parent.height - parent.height; width: parent.width; height: parent.height; source: @image-url("../assets/autumn-leaves.svg"); }
+                Image { y: root.effect-phase-c * parent.height; width: parent.width; height: parent.height; source: @image-url("../assets/autumn-leaves.svg"); opacity: root.effect-density; }
+            }
+
+            if root.lightning-flash > 0.01 : Rectangle {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                border-radius: parent.border-radius;
+                background: AuraTheme.accent-foreground;
+                opacity: root.lightning-flash;
+            }
+
+            // Subtle top specular highlight
+            Rectangle {
+                x: 1px;
+                y: 1px;
+                width: parent.width - 2px;
+                height: 1px;
+                background: AuraTheme.glass-sheen;
+            }
+
+            touch := TouchArea {
+                property <bool> did-drag: false;
+                property <length> press-x: 0px;
+                property <length> press-y: 0px;
+                mouse-cursor: pointer;
+                accessible-role: button;
+                accessible-label: "AURA Dynamic Island";
+                changed has-hover => { root.hover-changed(self.has-hover); }
+                clicked => {
+                    if (!self.did-drag) {
+                        root.toggle-expand();
+                    }
+                }
+                pointer-event(ev) => {
+                    if (ev.kind == PointerEventKind.down) {
+                        self.did-drag = false;
+                        self.press-x = self.mouse-x;
+                        self.press-y = self.mouse-y;
+                    } else if (ev.kind == PointerEventKind.move && self.pressed) {
+                        if (!self.did-drag
+                            && (self.mouse-x > self.press-x + 5px
+                                || self.mouse-x < self.press-x - 5px
+                                || self.mouse-y > self.press-y + 5px
+                                || self.mouse-y < self.press-y - 5px)) {
+                            self.did-drag = true;
+                            root.drag-started();
+                        }
+                        if (self.did-drag) {
+                            root.drag-moved();
+                        }
+                    } else if (ev.kind == PointerEventKind.up && self.did-drag) {
+                        root.drag-ended();
+                    }
+                }
+
+                // 1. Compact Futuristic Neon Pill Bar (6-Zone Reference Layout)
+                Rectangle {
+                    opacity: root.show-compact ? 1.0 : 0.0;
+                    visible: self.opacity > 0.01;
+                    animate opacity { duration: AuraTheme.motion-micro; easing: ease-out; }
+
+                    Rectangle {
+                        x: 0px; y: 0px; width: parent.width; height: parent.height;
+                        border-radius: 32px;
+                        background: @linear-gradient(115deg, #a855f72c 0%, transparent 32%, #38bdf826 68%, #ec48992c 100%);
+                    }
+
+                    // Bottom neon handle pill centered under the bar
+                    Rectangle {
+                        x: (parent.width - 36px) / 2;
+                        y: parent.height - 5px;
+                        width: 36px;
+                        height: 3px;
+                        border-radius: 2px;
+                        background: @linear-gradient(90deg, #a855f7 0%, #38bdf8 100%);
+                        opacity: 0.9;
+                    }
+
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        spacing: 8px;
+
+                        // Zone 1: Grid Icon + Focus + Deep Work pill
+                        Rectangle {
+                            width: 36px; height: 36px; y: 14px;
+                            border-radius: 11px;
+                            background: @linear-gradient(145deg, #38bdf8 0%, #2563eb 100%);
+                            drop-shadow-blur: 10px;
+                            drop-shadow-color: #3b82f677;
+                            Glyph { width: parent.width; height: parent.height; text: "\u{E80A}"; font-size: 16px; color: #ffffff; }
+                            TouchArea { mouse-cursor: pointer; clicked => { root.toggle-expand(); } }
+                        }
+
+                        VerticalLayout {
+                            width: 82px;
+                            alignment: center;
+                            spacing: 3px;
+                            Text { text: root.mode-name; color: #ffffff; font-size: 13px; font-weight: 700; overflow: elide; }
+                            Rectangle {
+                                height: 18px;
+                                border-radius: 9px;
+                                background: #0f172acc;
+                                border-width: 1px;
+                                border-color: #ffffff1a;
+                                HorizontalLayout {
+                                    padding-left: 6px; padding-right: 6px; spacing: 4px;
+                                    Rectangle { width: 5px; height: 5px; y: 6px; border-radius: 3px; background: #22c55e; }
+                                    Text { text: "Deep Work"; color: #cbd5e1; font-size: 9px; vertical-alignment: center; overflow: elide; }
+                                }
+                            }
+                        }
+
+                        // Zone 2: Media Card (Art + Title/Artist + Prev/Play/Next + Equalizer + Bottom Seekbar)
+                        Rectangle {
+                            width: 224px;
+                            height: 48px;
+                            y: 8px;
+                            border-radius: 14px;
+                            background: #0f172aa8;
+                            border-width: 1px;
+                            border-color: #ffffff16;
+
+                            HorizontalLayout {
+                                padding-left: 6px;
+                                padding-right: 8px;
+                                spacing: 7px;
+
+                                Rectangle {
+                                    width: 36px; height: 36px; y: 6px;
+                                    border-radius: 9px;
+                                    background: @linear-gradient(145deg, #f472b6 0%, #8b5cf6 55%, #3b82f6 100%);
+                                    clip: true;
+                                    if root.media-has-artwork : Image { width: parent.width; height: parent.height; source: root.media-artwork; image-fit: cover; }
+                                    if !root.media-has-artwork : Glyph { width: parent.width; height: parent.height; text: "\u{E8D6}"; font-size: 14px; color: #ffffff; }
+                                }
+
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    alignment: center;
+                                    spacing: 3px;
+
+                                    HorizontalLayout {
+                                        spacing: 4px;
+                                        height: 26px;
+
+                                        VerticalLayout {
+                                            horizontal-stretch: 1;
+                                            alignment: center;
+                                            spacing: 0px;
+                                            Text {
+                                                text: root.media-active ? root.media-title : "No Media";
+                                                color: #ffffff; font-size: 10px; font-weight: 600; overflow: elide;
+                                            }
+                                            Text {
+                                                text: root.media-active ? root.media-artist : "Ready";
+                                                color: #94a3b8; font-size: 8px; overflow: elide;
+                                            }
+                                        }
+
+                                        IconButton { y: 3px; size: 20px; glyph: "\u{E892}"; label: "Previous"; clicked => { root.media-previous(); } }
+                                        Rectangle {
+                                            width: 24px; height: 24px; y: 1px;
+                                            border-radius: 12px;
+                                            background: @linear-gradient(135deg, #38bdf8 0%, #6366f1 100%);
+                                            border-width: 1.5px; border-color: #c084fc;
+                                            Glyph { width: parent.width; height: parent.height; text: root.media-playing ? "\u{E769}" : "\u{E768}"; font-size: 10px; color: #ffffff; }
+                                            TouchArea { mouse-cursor: pointer; clicked => { root.media-play-pause(); } }
+                                        }
+                                        IconButton { y: 3px; size: 20px; glyph: "\u{E893}"; label: "Next"; clicked => { root.media-next(); } }
+
+                                        HorizontalLayout {
+                                            spacing: 1.5px;
+                                            alignment: center;
+                                            Rectangle { width: 2px; height: root.media-playing ? 8px : 3px; y: 9px; border-radius: 1px; background: #38bdf8; }
+                                            Rectangle { width: 2px; height: root.media-playing ? 14px : 5px; y: 6px; border-radius: 1px; background: #a855f7; }
+                                            Rectangle { width: 2px; height: root.media-playing ? 10px : 4px; y: 8px; border-radius: 1px; background: #38bdf8; }
+                                        }
+                                    }
+
+                                    // Bottom gradient seekbar + MM:SS / MM:SS
+                                    HorizontalLayout {
+                                        spacing: 5px;
+                                        height: 11px;
+
+                                        Rectangle {
+                                            horizontal-stretch: 1; height: 11px;
+                                            Rectangle {
+                                                y: 4px; width: parent.width; height: 3px; border-radius: 1.5px; background: #ffffff22;
+                                                Rectangle {
+                                                    x: 0px; y: 0px; width: parent.width * clamp(root.media-progress, 0.0, 1.0);
+                                                    height: parent.height; border-radius: 1.5px;
+                                                    background: @linear-gradient(90deg, #c084fc 0%, #38bdf8 100%);
+                                                }
+                                            }
+                                            TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => {
+                                                    root.media-seek(clamp(self.mouse-x / max(1px, parent.width), 0.0, 1.0));
+                                                }
+                                            }
+                                        }
+                                        Text {
+                                            text: root.media-pos-text + " / " + root.media-dur-text;
+                                            color: #94a3b8; font-size: 8px; vertical-alignment: center;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Zone 3: Dual World Clock Cards (VN + SG)
+                        HorizontalLayout {
+                            spacing: 5px;
+
+                            Rectangle {
+                                width: 62px; height: 48px; y: 8px;
+                                border-radius: 12px;
+                                background: #0f172acc;
+                                border-width: 1px; border-color: #ffffff18;
+                                VerticalLayout {
+                                    alignment: center; spacing: 0px;
+                                    HorizontalLayout {
+                                        spacing: 3px; alignment: center;
+                                        Rectangle { width: 7px; height: 7px; y: 2px; border-radius: 4px; background: #ef4444; }
+                                        Text { text: "VN"; color: #cbd5e1; font-size: 9px; font-weight: 600; vertical-alignment: center; }
+                                    }
+                                    Text { text: root.vn-time; color: #ffffff; font-size: 13px; font-weight: 700; horizontal-alignment: center; }
+                                    Text { text: root.vn-date; color: #94a3b8; font-size: 8px; horizontal-alignment: center; overflow: elide; }
+                                }
+                            }
+
+                            Rectangle {
+                                width: 62px; height: 48px; y: 8px;
+                                border-radius: 12px;
+                                background: #0f172acc;
+                                border-width: 1px; border-color: #ffffff18;
+                                VerticalLayout {
+                                    alignment: center; spacing: 0px;
+                                    HorizontalLayout {
+                                        spacing: 3px; alignment: center;
+                                        Rectangle { width: 7px; height: 7px; y: 2px; border-radius: 4px; background: #f43f5e; border-width: 1px; border-color: #ffffff; }
+                                        Text { text: "SG"; color: #cbd5e1; font-size: 9px; font-weight: 600; vertical-alignment: center; }
+                                    }
+                                    Text { text: root.sg-time; color: #ffffff; font-size: 13px; font-weight: 700; horizontal-alignment: center; }
+                                    Text { text: root.sg-date; color: #94a3b8; font-size: 8px; horizontal-alignment: center; overflow: elide; }
+                                }
+                            }
+                        }
+
+                        // Zone 4: Live Network Speed Card (Green Wi-Fi + Down/Up Mbps)
+                        Rectangle {
+                            width: 96px; height: 48px; y: 8px;
+                            border-radius: 12px;
+                            background: @linear-gradient(145deg, #064e3b88 0%, #0f172acc 100%);
+                            border-width: 1px; border-color: #22c55e44;
+                            VerticalLayout {
+                                padding-left: 7px; padding-right: 7px;
+                                alignment: center; spacing: 1px;
+                                Glyph { text: "\u{E701}"; font-size: 11px; color: #4ade80; horizontal-alignment: center; }
+                                Text {
+                                    text: "↓ " + root.net-down-text;
+                                    color: #e2e8f0; font-size: 9px; font-weight: 600;
+                                    horizontal-alignment: center; overflow: elide;
+                                }
+                                Text {
+                                    text: "↑ " + root.net-up-text;
+                                    color: #4ade80; font-size: 9px; font-weight: 600;
+                                    horizontal-alignment: center; overflow: elide;
+                                }
+                            }
+                        }
+
+                        // Zone 5: Clean Volume Slider Pill
+                        Rectangle {
+                            width: 108px; height: 34px; y: 15px;
+                            border-radius: 17px;
+                            background: #0f172acc;
+                            border-width: 1px; border-color: #ffffff18;
+                            HorizontalLayout {
+                                padding-left: 9px; padding-right: 10px; spacing: 7px;
+                                Glyph { width: 13px; text: root.system-volume <= 0.01 ? "\u{E74F}" : "\u{E767}"; font-size: 12px; color: #ffffff; }
+                                Rectangle {
+                                    horizontal-stretch: 1; height: 34px;
+                                    Rectangle {
+                                        y: 15px; width: parent.width; height: 5px; border-radius: 2.5px; background: #ffffff22;
+                                        Rectangle {
+                                            x: 0px; y: 0px; width: parent.width * clamp(root.system-volume, 0.0, 1.0);
+                                            height: parent.height; border-radius: 2.5px;
+                                            background: @linear-gradient(90deg, #38bdf8 0%, #22d3ee 100%);
+                                        }
+                                    }
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        pointer-event(ev) => {
+                                            if (ev.kind == PointerEventKind.down || (ev.kind == PointerEventKind.move && self.pressed)) {
+                                                root.set-system-volume(clamp(self.mouse-x / max(1px, parent.width), 0.0, 1.0));
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Zone 6: 3 Circular Action Buttons (Clean, Weather, Settings)
+                        HorizontalLayout {
+                            spacing: 5px;
+                            IconButton { y: 18px; size: 28px; glyph: "\u{E74D}"; label: "Clean Temp Files"; clicked => { root.clean-system(); } }
+                            IconButton { y: 18px; size: 28px; glyph: "\u{E706}"; label: "Weather"; clicked => { root.show-system-page = false; root.show-weather-page = true; root.toggle-expand(); } }
+                            IconButton { y: 18px; size: 28px; glyph: "\u{E713}"; label: "Settings"; clicked => { root.open-settings(); } }
+                        }
+                    }
+                }
+
+                // 2. Notification banner state
+                Rectangle {
+                    x: (parent.width - self.width) / 2;
+                    y: 0px;
+                    width: 368px;
+                    height: 76px;
+                    opacity: root.show-notification ? 1.0 : 0.0;
+                    visible: self.opacity > 0.01;
+                    animate opacity { duration: AuraTheme.motion-panel; easing: ease-out; }
+
+                    VerticalLayout {
+                        NotificationCard {
+                            vertical-stretch: 1;
+                            title: root.notification-title;
+                            body: root.notification-body;
+                            priority: root.notification-priority;
+                            pending-count: root.pending-notifications;
+                            dismiss => { root.dismiss-notification(); }
+                        }
+                        if root.notification-progress < 0.99 : Rectangle {
+                            height: 4px;
+                            ProgressIndicator {
+                                width: parent.width - 40px;
+                                x: 20px;
+                                progress: root.notification-progress;
+                            }
+                        }
+                    }
+                }
+
+    // 3. Expanded Unified 4-Row Futuristic Neon Glass Command Center (Timer removed)
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: 0px;
+        width: 540px;
+        height: 276px;
+        opacity: root.show-expanded && !root.show-weather-page && !root.show-system-page ? 1.0 : 0.0;
+        visible: self.opacity > 0.01;
+        animate opacity { duration: AuraTheme.motion-panel; easing: ease-out; }
+
+        // Futuristic neon purple-blue-cyan ambient sheen
+        Rectangle {
+            x: 0px; y: 0px;
+            width: parent.width; height: parent.height;
+            border-radius: AuraTheme.radius-xxl;
+            background: @linear-gradient(128deg, #a855f724 0%, transparent 38%, #38bdf820 74%, #ec489922 100%);
+        }
+
+        VerticalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 14px;
+            padding-bottom: 10px;
+            spacing: 9px;
+
+            // ROW 1: Focus Identity + Status/Weather Pill + 5 Circular Quick Actions
+            HorizontalLayout {
+                spacing: 12px;
+                height: 60px;
+
+                Rectangle {
+                    width: 44px;
+                    height: 44px;
+                    y: 4px;
+                    border-radius: 14px;
+                    background: @linear-gradient(145deg, #38bdf8 0%, #3b82f6 55%, #6366f1 100%);
+                    drop-shadow-blur: 14px;
+                    drop-shadow-color: #3b82f677;
+                    Glyph {
+                        width: parent.width;
+                        height: parent.height;
+                        text: "\u{E7F4}";
+                        font-size: 20px;
+                        color: #ffffff;
+                    }
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 2px;
+
+                    Text {
+                        text: root.mode-name;
+                        color: #ffffff;
+                        font-size: 20px;
+                        font-weight: 700;
+                    }
+                    Text {
+                        text: root.clock-text + " · " + root.date-long;
+                        color: #cbd5e1;
+                        font-size: 11px;
+                    }
+                    // Clickable green-dot Focus + Weather pill
+                    Rectangle {
+                        height: 20px;
+                        border-radius: 10px;
+                        background: #0f172acc;
+                        border-width: 1px;
+                        border-color: #ffffff1c;
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            spacing: 6px;
+                            Rectangle { width: 6px; height: 6px; y: 7px; border-radius: 3px; background: #22c55e; }
+                            Text {
+                                text: "Focus On · " + (root.weather-text != "" ? root.weather-text : "Weather");
+                                color: #e2e8f0;
+                                font-size: 10px;
+                                font-weight: 500;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            Text { text: "⌄"; color: #94a3b8; font-size: 10px; vertical-alignment: center; }
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.show-system-page = false; root.show-weather-page = true; }
+                        }
+                    }
+                }
+
+                // 5 Circular Quick Actions
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: end;
+                    IconButton {
+                        y: 8px; size: 30px; glyph: "\u{E80A}"; label: "System Control";
+                        clicked => { root.show-weather-page = false; root.confirm-power-action = 0; root.show-system-page = true; }
+                    }
+                    IconButton {
+                        y: 8px; size: 30px; glyph: "\u{EA8F}"; label: "Clean Temp Files";
+                        clicked => { root.clean-system(); }
+                    }
+                    IconButton {
+                        y: 8px; size: 30px; glyph: "\u{E70B}"; label: "Weather Forecast";
+                        clicked => { root.show-weather-page = true; }
+                    }
+                    IconButton {
+                        y: 8px; size: 30px; glyph: "\u{E721}"; label: "Search";
+                        clicked => { root.open-settings(); }
+                    }
+                    IconButton {
+                        y: 8px; size: 30px; glyph: "\u{E713}"; label: "Settings";
+                        clicked => { root.open-settings(); }
+                    }
+                }
+            }
+
+            // ROW 2: Live Media Pill Bar (Artwork + Title/Artist + Heart + Controls + Equalizer + Seekbar)
+            Rectangle {
+                height: 58px;
+                border-radius: 29px;
+                background: #0c1120cc;
+                border-width: 1px;
+                border-color: #6366f148;
+
+                VerticalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    padding-top: 7px;
+                    padding-bottom: 6px;
+                    spacing: 4px;
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        height: 36px;
+
+                        // Artwork
+                        Rectangle {
+                            width: 36px; height: 36px;
+                            border-radius: 10px;
+                            background: @linear-gradient(145deg, #f472b6 0%, #8b5cf6 55%, #3b82f6 100%);
+                            clip: true;
+                            if root.media-has-artwork : Image { width: parent.width; height: parent.height; source: root.media-artwork; image-fit: cover; }
+                            if !root.media-has-artwork : Glyph { width: parent.width; height: parent.height; text: "\u{E8D6}"; font-size: 16px; color: #ffffff; }
+                        }
+
+                        // Title & Artist
+                        VerticalLayout {
+                            width: 132px;
+                            alignment: center;
+                            Text {
+                                text: root.media-active ? root.media-title : "No Active Media";
+                                color: #ffffff; font-size: 12px; font-weight: 600; overflow: elide;
+                            }
+                            Text {
+                                text: root.media-active ? root.media-artist : "Play audio anywhere";
+                                color: #94a3b8; font-size: 10px; overflow: elide;
+                            }
+                        }
+
+                        // Heart
+                        IconButton {
+                            y: 6px; size: 24px;
+                            glyph: root.media-is-favorite ? "\u{EB52}" : "\u{EB51}";
+                            label: "Favorite";
+                            active: root.media-is-favorite;
+                            clicked => { root.media-toggle-favorite(); }
+                        }
+
+                        // Prev / Glowing Play-Pause / Next
+                        HorizontalLayout {
+                            spacing: 6px;
+                            IconButton { y: 6px; size: 24px; glyph: "\u{E892}"; label: "Previous"; clicked => { root.media-previous(); } }
+                            Rectangle {
+                                width: 32px; height: 32px; y: 2px;
+                                border-radius: 16px;
+                                background: @linear-gradient(135deg, #38bdf8 0%, #6366f1 100%);
+                                border-width: 1.5px;
+                                border-color: #c084fc;
+                                drop-shadow-blur: 10px;
+                                drop-shadow-color: #6366f188;
+                                Glyph { width: parent.width; height: parent.height; text: root.media-playing ? "\u{E769}" : "\u{E768}"; font-size: 13px; color: #ffffff; }
+                                TouchArea { mouse-cursor: pointer; clicked => { root.media-play-pause(); } }
+                            }
+                            IconButton { y: 6px; size: 24px; glyph: "\u{E893}"; label: "Next"; clicked => { root.media-next(); } }
+                        }
+
+                        // Mini Neon Equalizer Bars
+                        HorizontalLayout {
+                            spacing: 2px;
+                            alignment: center;
+                            Rectangle { width: 2px; height: root.media-playing ? 8px : 4px; y: 14px; border-radius: 1px; background: #38bdf8; }
+                            Rectangle { width: 2px; height: root.media-playing ? 16px : 6px; y: 10px; border-radius: 1px; background: #60a5fa; }
+                            Rectangle { width: 2px; height: root.media-playing ? 22px : 5px; y: 7px; border-radius: 1px; background: #a855f7; }
+                            Rectangle { width: 2px; height: root.media-playing ? 14px : 6px; y: 11px; border-radius: 1px; background: #38bdf8; }
+                            Rectangle { width: 2px; height: root.media-playing ? 10px : 4px; y: 13px; border-radius: 1px; background: #60a5fa; }
+                        }
+
+                        Rectangle { horizontal-stretch: 1; }
+
+                        Text {
+                            text: root.media-pos-text + " / " + root.media-dur-text;
+                            color: #94a3b8; font-size: 10px; vertical-alignment: center;
+                        }
+
+                        IconButton {
+                            y: 6px; size: 24px; glyph: "\u{E8FD}"; label: "Switch Source";
+                            clicked => { root.media-switch-source(); }
+                        }
+                    }
+
+                    // Gradient Seek Bar
+                    Rectangle {
+                        height: 6px;
+                        Rectangle {
+                            x: 46px; y: 1px;
+                            width: parent.width - 52px;
+                            height: 4px;
+                            border-radius: 2px;
+                            background: #ffffff1a;
+                            Rectangle {
+                                x: 0px; y: 0px;
+                                width: parent.width * clamp(root.media-progress, 0.0, 1.0);
+                                height: parent.height;
+                                border-radius: 2px;
+                                background: @linear-gradient(90deg, #a855f7 0%, #3b82f6 65%, #38bdf8 100%);
+                            }
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.media-seek(clamp((self.mouse-x - 46px) / max(1px, parent.width - 52px), 0.0, 1.0));
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ROW 3: Volume Slider + Audio Source Pill
+            Rectangle {
+                height: 36px;
+                border-radius: 18px;
+                background: #0c1120b8;
+                border-width: 1px;
+                border-color: #ffffff1c;
+
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 10px;
+                    spacing: 10px;
+
+                    Glyph { width: 15px; text: root.system-volume <= 0.01 ? "\u{E74F}" : "\u{E767}"; font-size: 13px; color: #e2e8f0; }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 36px;
+                        Rectangle {
+                            y: 15px; width: parent.width; height: 6px; border-radius: 3px; background: #ffffff1c;
+                            Rectangle {
+                                x: 0px; y: 0px;
+                                width: parent.width * clamp(root.system-volume, 0.0, 1.0);
+                                height: parent.height; border-radius: 3px;
+                                background: @linear-gradient(90deg, #38bdf8 0%, #3b82f6 100%);
+                            }
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            pointer-event(ev) => {
+                                if (ev.kind == PointerEventKind.down || (ev.kind == PointerEventKind.move && self.pressed)) {
+                                    root.set-system-volume(clamp(self.mouse-x / max(1px, parent.width), 0.0, 1.0));
+                                }
+                            }
+                        }
+                    }
+
+                    Text { width: 32px; text: round(root.system-volume * 100) + "%"; color: #cbd5e1; font-size: 11px; vertical-alignment: center; }
+
+                    Rectangle { width: 1px; height: 18px; y: 9px; background: #ffffff1c; }
+
+                    // Audio source pill
+                    Rectangle {
+                        height: 24px; y: 6px;
+                        width: 126px;
+                        border-radius: 12px;
+                        background: #ffffff0e;
+                        border-width: 1px;
+                        border-color: #ffffff1c;
+                        HorizontalLayout {
+                            padding-left: 8px; padding-right: 8px; spacing: 5px;
+                            Glyph { width: 12px; text: "\u{E7F6}"; font-size: 11px; color: #38bdf8; }
+                            Text { horizontal-stretch: 1; text: root.media-active ? root.media-source : "Default Audio"; color: #e2e8f0; font-size: 10px; vertical-alignment: center; overflow: elide; }
+                        }
+                        TouchArea { mouse-cursor: pointer; clicked => { root.media-switch-source(); } }
+                    }
+
+                    IconButton { y: 6px; size: 24px; glyph: "\u{E9E9}"; label: "System Control"; clicked => { root.show-system-page = true; } }
+                }
+            }
+
+            // ROW 4: 6 Compact Futuristic Navigation Tiles (Countdown timer removed)
+            HorizontalLayout {
+                height: 54px;
+                spacing: 6px;
+
+                ControlTile { horizontal-stretch: 1; glyph: "\u{E8B1}"; caption: "Focus"; active: root.mode-quick-index == 0; clicked => { root.select-mode(0); } }
+                ControlTile { horizontal-stretch: 1; glyph: "\u{E706}"; caption: "Weather"; clicked => { root.show-weather-page = true; } }
+                ControlTile { horizontal-stretch: 1; glyph: "\u{E9E9}"; caption: "Quick"; clicked => { root.show-system-page = true; } }
+                ControlTile { horizontal-stretch: 1; glyph: "\u{E7F6}"; caption: "Audio"; clicked => { root.media-play-pause(); } }
+                ControlTile { horizontal-stretch: 1; glyph: "\u{E74D}"; caption: "Clean"; clicked => { root.clean-system(); } }
+                ControlTile { horizontal-stretch: 1; glyph: "\u{E722}"; caption: "Capture"; clicked => { root.open-windows-uri("ms-screenclip:"); } }
+            }
+
+            // Bottom neon pill handle (click to collapse)
+            HorizontalLayout {
+                alignment: center;
+                height: 6px;
+                Rectangle {
+                    width: 36px; height: 3px; border-radius: 2px; background: #38bdf8bb;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.toggle-expand(); } }
+                }
+            }
+        }
+    }
+
+                // 4. Expanded Dynamic Weather Detail Page (Neon Blue/Purple Glassmorphism)
+                Rectangle {
+                    x: (parent.width - self.width) / 2;
+                    y: 0px;
+                    width: 440px;
+                    height: 316px;
+                    opacity: root.show-expanded && root.show-weather-page ? 1.0 : 0.0;
+                    visible: self.opacity > 0.01;
+                    animate opacity { duration: AuraTheme.motion-panel; easing: ease-out; }
+
+                    // Futuristic neon blue/purple ambient glow
+                    Rectangle {
+                        x: 0px; y: 0px;
+                        width: parent.width; height: parent.height;
+                        border-radius: AuraTheme.radius-xxl;
+                        background: @linear-gradient(130deg, #a855f720 0%, transparent 42%, #38bdf81c 76%, #a855f724 100%);
+                    }
+
+                    VerticalLayout {
+                        padding: 14px;
+                        spacing: 10px;
+
+                        // Zone 1: Hero Header (Glowing Icon + Clear 32°C + City + Search + Back/Refresh)
+                        HorizontalLayout {
+                            spacing: 12px;
+                            height: 76px;
+
+                            WeatherIcon {
+                                y: (parent.height - self.height) / 2;
+                                size: 54px;
+                                kind: root.weather-icon-kind;
+                            }
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: 2px;
+
+                                HorizontalLayout {
+                                    spacing: 5px;
+                                    Glyph { width: 12px; text: "\u{E787}"; font-size: 11px; color: #94a3b8; }
+                                    Text {
+                                        text: root.date-long + ", " + root.clock-text;
+                                        color: #cbd5e1;
+                                        font-size: 11px;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                // Visual-priority Condition + Glowing Cyan Temperature
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Text {
+                                        text: root.weather-condition;
+                                        color: #ffffff;
+                                        font-size: 22px;
+                                        font-weight: 700;
+                                        vertical-alignment: center;
+                                    }
+                                    Text {
+                                        text: root.weather-temp;
+                                        color: #38bdf8;
+                                        font-size: 23px;
+                                        font-weight: 700;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Glyph { width: 11px; text: "\u{E707}"; font-size: 10px; color: #38bdf8; }
+                                    Text {
+                                        horizontal-stretch: 1;
+                                        text: root.weather-location != "" ? root.weather-location : "Auto Location";
+                                        color: #cbd5e1;
+                                        font-size: 11px;
+                                        overflow: elide;
+                                        vertical-alignment: center;
+                                    }
+                                    // Glass pill Search City
+                                    Rectangle {
+                                        width: 118px;
+                                        height: 24px;
+                                        border-radius: 12px;
+                                        background: #0f172acc;
+                                        border-width: 1px;
+                                        border-color: city-input.has-focus ? #38bdf8 : #38bdf844;
+                                        HorizontalLayout {
+                                            padding-left: 8px;
+                                            padding-right: 6px;
+                                            spacing: 4px;
+                                            Glyph { width: 11px; text: "\u{E721}"; font-size: 10px; color: #94a3b8; }
+                                            Rectangle {
+                                                horizontal-stretch: 1;
+                                                if root.weather-query == "" : Text {
+                                                    width: parent.width;
+                                                    height: parent.height;
+                                                    text: "Search city...";
+                                                    color: #64748b;
+                                                    font-size: 10px;
+                                                    vertical-alignment: center;
+                                                }
+                                                city-input := TextInput {
+                                                    width: parent.width;
+                                                    height: parent.height;
+                                                    text <=> root.weather-query;
+                                                    color: #f8fafc;
+                                                    font-size: 10px;
+                                                    vertical-alignment: center;
+                                                    single-line: true;
+                                                    accepted => { root.set-weather-location(root.weather-query); }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Circular Back & Refresh buttons
+                            VerticalLayout {
+                                spacing: 6px;
+                                alignment: center;
+                                IconButton {
+                                    size: 26px;
+                                    glyph: "\u{E72B}";
+                                    label: "Back";
+                                    clicked => { root.show-weather-page = false; }
+                                }
+                                IconButton {
+                                    size: 26px;
+                                    glyph: "\u{E72C}";
+                                    label: "Refresh";
+                                    clicked => { root.refresh-weather(); }
+                                }
+                            }
+                        }
+
+                        // Zone 2: Sunrise · Daylight · Sunset Neon Pill
+                        Rectangle {
+                            height: 36px;
+                            border-radius: 18px;
+                            background: #0b1020cc;
+                            border-width: 1px;
+                            border-color: #6366f144;
+
+                            HorizontalLayout {
+                                padding-left: 14px;
+                                padding-right: 14px;
+                                alignment: space-between;
+
+                                Text {
+                                    text: "☀↑  " + root.weather-sunrise;
+                                    color: #f8fafc;
+                                    font-size: 11px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Text { text: "←"; color: #38bdf8; font-size: 11px; vertical-alignment: center; }
+                                    Text {
+                                        text: root.weather-daylight;
+                                        color: #ffffff;
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                    Text { text: "→"; color: #38bdf8; font-size: 11px; vertical-alignment: center; }
+                                }
+
+                                Text {
+                                    text: root.weather-sunset + "  ☀↓";
+                                    color: #f8fafc;
+                                    font-size: 11px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        // Zone 3: 3 Distinct Neon Glass Metric Pills (Rain · Humidity · Wind)
+                        HorizontalLayout {
+                            height: 34px;
+                            spacing: 8px;
+
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                border-radius: 17px;
+                                background: #38bdf818;
+                                border-width: 1px;
+                                border-color: #38bdf848;
+                                HorizontalLayout {
+                                    padding-left: 10px; padding-right: 10px;
+                                    spacing: 6px; alignment: center;
+                                    WeatherIcon { y: (parent.height - self.height) / 2; size: 16px; kind: 3; }
+                                    Text { text: "Rain: " + root.weather-rain-prob; color: #f8fafc; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+                                }
+                            }
+
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                border-radius: 17px;
+                                background: #a855f718;
+                                border-width: 1px;
+                                border-color: #a855f748;
+                                HorizontalLayout {
+                                    padding-left: 10px; padding-right: 10px;
+                                    spacing: 6px; alignment: center;
+                                    Glyph { width: 12px; text: "\u{E790}"; font-size: 11px; color: #c084fc; }
+                                    Text { text: "Humidity: " + root.weather-humidity; color: #f8fafc; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+                                }
+                            }
+
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                border-radius: 17px;
+                                background: #2dd4bf18;
+                                border-width: 1px;
+                                border-color: #2dd4bf48;
+                                HorizontalLayout {
+                                    padding-left: 10px; padding-right: 10px;
+                                    spacing: 6px; alignment: center;
+                                    Glyph { width: 12px; text: "\u{E9CA}"; font-size: 11px; color: #2dd4bf; }
+                                    Text { text: "Wind: " + root.weather-wind; color: #f8fafc; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+                                }
+                            }
+                        }
+
+                        // Zone 4: 7-Day Forecast Glass Cards (Today Neon-Highlighted)
+                        HorizontalLayout {
+                            height: 112px;
+                            spacing: 6px;
+
+                            for d in root.weather-daily : Rectangle {
+                                horizontal-stretch: 1;
+                                border-radius: 14px;
+                                background: d.is-today
+                                    ? @linear-gradient(180deg, #38bdf82c 0%, #2563eb1c 100%)
+                                    : #0f172a99;
+                                border-width: d.is-today ? 1.5px : 1px;
+                                border-color: d.is-today ? #38bdf8 : #ffffff1c;
+                                drop-shadow-blur: d.is-today ? 12px : 0px;
+                                drop-shadow-color: #38bdf855;
+
+                                VerticalLayout {
+                                    padding-top: 8px;
+                                    padding-bottom: 8px;
+                                    spacing: 4px;
+                                    alignment: space-between;
+
+                                    Text {
+                                        text: d.day;
+                                        color: d.is-today ? #ffffff : #cbd5e1;
+                                        font-size: 11px;
+                                        font-weight: d.is-today ? 700 : 500;
+                                        horizontal-alignment: center;
+                                    }
+                                    HorizontalLayout {
+                                        alignment: center;
+                                        WeatherIcon { size: 28px; kind: d.icon-kind; }
+                                    }
+                                    VerticalLayout {
+                                        spacing: 1px;
+                                        Text {
+                                            text: d.max-temp;
+                                            color: #ffffff;
+                                            font-size: 12px;
+                                            font-weight: 700;
+                                            horizontal-alignment: center;
+                                        }
+                                        Text {
+                                            text: d.min-temp;
+                                            color: #94a3b8;
+                                            font-size: 10px;
+                                            horizontal-alignment: center;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 5. Expanded Full Apple-Style Media Player Page
+                Rectangle {
+                    x: (parent.width - self.width) / 2;
+                    y: 0px;
+                    width: 412px;
+                    height: 192px;
+                    opacity: root.show-media-page ? 1.0 : 0.0;
+                    visible: self.opacity > 0.01;
+                    animate opacity { duration: AuraTheme.motion-panel; easing: ease-out; }
+
+                    VerticalLayout {
+                        padding-left: AuraTheme.space-16;
+                        padding-right: AuraTheme.space-16;
+                        padding-top: AuraTheme.space-12;
+                        padding-bottom: AuraTheme.space-12;
+                        spacing: AuraTheme.space-8;
+
+                        // Row 1: Album Artwork + Track Info + Source Switcher + Favorite + Focus Toggle
+                        HorizontalLayout {
+                            spacing: AuraTheme.space-12;
+                            height: 50px;
+
+                            // Album Artwork or Gradient Music Tile
+                            Rectangle {
+                                width: 48px;
+                                height: 48px;
+                                border-radius: AuraTheme.radius-md;
+                                background: @linear-gradient(140deg, AuraTheme.accent-primary 0%, AuraTheme.accent-secondary.darker(0.45) 100%);
+                                border-width: 1px;
+                                border-color: AuraTheme.border-default;
+                                clip: true;
+
+                                if root.media-has-artwork : Image {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    source: root.media-artwork;
+                                    image-fit: cover;
+                                }
+                                if !root.media-has-artwork : Glyph {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    text: "\u{E8D6}";
+                                    font-size: 20px;
+                                    color: AuraTheme.accent-foreground;
+                                }
+                            }
+
+                            // Title + Artist
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: 2px;
+                                Text {
+                                    text: root.media-title;
+                                    color: AuraTheme.text-primary;
+                                    font-size: AuraTheme.type-title;
+                                    font-weight: 600;
+                                    overflow: elide;
+                                }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Text {
+                                        horizontal-stretch: 1;
+                                        text: root.media-artist;
+                                        color: AuraTheme.text-secondary;
+                                        font-size: AuraTheme.type-caption;
+                                        overflow: elide;
+                                        vertical-alignment: center;
+                                    }
+                                    // Source Switcher Pill (#16)
+                                    Rectangle {
+                                        height: 18px;
+                                        width: src-lbl.preferred-width + 14px;
+                                        border-radius: AuraTheme.radius-pill;
+                                        background: AuraTheme.accent-primary.with-alpha(0.16);
+                                        border-width: 1px;
+                                        border-color: AuraTheme.accent-primary.with-alpha(0.35);
+                                        src-lbl := Text {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            text: root.media-session-count > 1 ? (root.media-source + " ▾") : root.media-source;
+                                            color: AuraTheme.accent-primary;
+                                            font-size: 10px;
+                                            font-weight: 600;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { root.media-switch-source(); }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Favorite (#18) + Switch to Focus + Collapse
+                            HorizontalLayout {
+                                spacing: 4px;
+                                IconButton {
+                                    y: (parent.height - self.height) / 2;
+                                    size: 26px;
+                                    glyph: root.media-is-favorite ? "\u{EB52}" : "\u{EB51}";
+                                    label: "Favorite Track";
+                                    active: root.media-is-favorite;
+                                    clicked => { root.media-toggle-favorite(); }
+                                }
+                                IconButton {
+                                    y: (parent.height - self.height) / 2;
+                                    size: 26px;
+                                    glyph: "\u{E80F}";
+                                    label: "Switch to Focus View";
+                                    clicked => { root.media-minimized = true; }
+                                }
+                                IconButton {
+                                    y: (parent.height - self.height) / 2;
+                                    size: 26px;
+                                    glyph: "\u{E70E}";
+                                    label: "Collapse";
+                                    clicked => { root.toggle-expand(); }
+                                }
+                            }
+                        }
+
+                        // Row 2: Dynamic LRC Lyric Line (#13)
+                        Text {
+                            height: 16px;
+                            text: root.media-lyric != "" ? ("♪  " + root.media-lyric) : ("Now Playing  ·  " + root.media-source);
+                            color: root.media-lyric != "" ? AuraTheme.accent-primary : AuraTheme.text-tertiary;
+                            font-size: AuraTheme.type-caption;
+                            font-weight: root.media-lyric != "" ? 600 : 400;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+
+                        // Row 3: Interactive Progress Timeline (#14)
+                        HorizontalLayout {
+                            spacing: AuraTheme.space-8;
+                            height: 18px;
+                            Text {
+                                width: 34px;
+                                text: root.media-pos-text;
+                                color: AuraTheme.text-tertiary;
+                                font-size: 10px;
+                                vertical-alignment: center;
+                            }
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                height: 18px;
+                                Rectangle {
+                                    y: (parent.height - self.height) / 2;
+                                    width: parent.width;
+                                    height: 5px;
+                                    border-radius: 3px;
+                                    background: AuraTheme.state-hover;
+                                    clip: true;
+                                    Rectangle {
+                                        x: 0px;
+                                        y: 0px;
+                                        width: parent.width * clamp(root.media-progress, 0.0, 1.0);
+                                        height: parent.height;
+                                        border-radius: 3px;
+                                        background: AuraTheme.accent-primary;
+                                        animate width { duration: AuraTheme.motion-micro; }
+                                    }
+                                }
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.media-seek(clamp(self.mouse-x / max(1px, parent.width), 0.0, 1.0));
+                                    }
+                                }
+                            }
+                            Text {
+                                width: 34px;
+                                text: root.media-dur-text;
+                                color: AuraTheme.text-tertiary;
+                                font-size: 10px;
+                                horizontal-alignment: right;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        // Row 4: Playback Controls + Master Volume Slider (#15)
+                        HorizontalLayout {
+                            spacing: AuraTheme.space-12;
+                            height: 36px;
+
+                            HorizontalLayout {
+                                spacing: AuraTheme.space-8;
+                                IconButton {
+                                    y: (parent.height - self.height) / 2;
+                                    size: 30px;
+                                    glyph: "\u{E892}";
+                                    label: "Previous";
+                                    clicked => { root.media-previous(); }
+                                }
+                                IconButton {
+                                    y: (parent.height - self.height) / 2;
+                                    size: 36px;
+                                    glyph: root.media-playing ? "\u{E769}" : "\u{E768}";
+                                    label: root.media-playing ? "Pause" : "Play";
+                                    active: true;
+                                    clicked => { root.media-play-pause(); }
+                                }
+                                IconButton {
+                                    y: (parent.height - self.height) / 2;
+                                    size: 30px;
+                                    glyph: "\u{E893}";
+                                    label: "Next";
+                                    clicked => { root.media-next(); }
+                                }
+                            }
+
+                            Rectangle { horizontal-stretch: 1; }
+
+                            // Master Volume Slider (#15)
+                            HorizontalLayout {
+                                width: 146px;
+                                spacing: 6px;
+                                Glyph {
+                                    width: 14px;
+                                    text: root.system-volume <= 0.01 ? "\u{E74F}" : "\u{E767}";
+                                    font-size: 12px;
+                                    color: AuraTheme.text-secondary;
+                                }
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    height: 36px;
+                                    Rectangle {
+                                        y: (parent.height - self.height) / 2;
+                                        width: parent.width;
+                                        height: 5px;
+                                        border-radius: 3px;
+                                        background: AuraTheme.state-hover;
+                                        clip: true;
+                                        Rectangle {
+                                            x: 0px;
+                                            y: 0px;
+                                            width: parent.width * clamp(root.system-volume, 0.0, 1.0);
+                                            height: parent.height;
+                                            border-radius: 3px;
+                                            background: AuraTheme.text-primary;
+                                        }
+                                    }
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        pointer-event(ev) => {
+                                            if (ev.kind == PointerEventKind.down || (ev.kind == PointerEventKind.move && self.pressed)) {
+                                                root.set-system-volume(clamp(self.mouse-x / max(1px, parent.width), 0.0, 1.0));
+                                            }
+                                        }
+                                    }
+                                }
+                                Text {
+                                    width: 28px;
+                                    text: round(root.system-volume * 100) + "%";
+                                    color: AuraTheme.text-tertiary;
+                                    font-size: 10px;
+                                    horizontal-alignment: right;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 6. Expanded Windows System Control Page (#71-#80)
+                Rectangle {
+                    x: (parent.width - self.width) / 2;
+                    y: 0px;
+                    width: 436px;
+                    height: 280px;
+                    opacity: root.show-expanded && root.show-system-page ? 1.0 : 0.0;
+                    visible: self.opacity > 0.01;
+                    animate opacity { duration: AuraTheme.motion-panel; easing: ease-out; }
+
+                    VerticalLayout {
+                        padding: 14px;
+                        spacing: 10px;
+
+                        // Header: Back + Title + Wi-Fi / Bluetooth shortcuts + Collapse
+                        HorizontalLayout {
+                            spacing: 8px;
+                            IconButton {
+                                y: (parent.height - self.height) / 2;
+                                size: 26px;
+                                glyph: "\u{E72B}";
+                                label: "Back";
+                                clicked => {
+                                    root.confirm-power-action = 0;
+                                    root.show-system-page = false;
+                                }
+                            }
+                            Text {
+                                horizontal-stretch: 1;
+                                text: "System Control";
+                                color: AuraTheme.text-primary;
+                                font-size: AuraTheme.type-title;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                            IconButton {
+                                y: (parent.height - self.height) / 2;
+                                size: 26px;
+                                glyph: "\u{E701}";
+                                label: "Wi-Fi Settings";
+                                clicked => { root.open-windows-uri("ms-settings:network-wifi"); }
+                            }
+                            IconButton {
+                                y: (parent.height - self.height) / 2;
+                                size: 26px;
+                                glyph: "\u{E702}";
+                                label: "Bluetooth Settings";
+                                clicked => { root.open-windows-uri("ms-settings:bluetooth"); }
+                            }
+                            IconButton {
+                                y: (parent.height - self.height) / 2;
+                                size: 26px;
+                                glyph: "\u{E70E}";
+                                label: "Collapse";
+                                clicked => {
+                                    root.confirm-power-action = 0;
+                                    root.show-system-page = false;
+                                    root.toggle-expand();
+                                }
+                            }
+                        }
+
+                        // Volume + Brightness Sliders (#71, #72)
+                        Rectangle {
+                            height: 68px;
+                            border-radius: 14px;
+                            background: AuraTheme.surface-primary;
+                            border-width: 1px;
+                            border-color: AuraTheme.border-subtle;
+
+                            VerticalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                padding-top: 8px;
+                                padding-bottom: 8px;
+                                spacing: 8px;
+
+                                // Volume Row
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Glyph { width: 16px; text: "\u{E767}"; font-size: 13px; color: AuraTheme.accent-primary; }
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                        height: 22px;
+                                        Rectangle {
+                                            y: (parent.height - self.height) / 2;
+                                            width: parent.width;
+                                            height: 6px;
+                                            border-radius: 3px;
+                                            background: AuraTheme.state-hover;
+                                            Rectangle {
+                                                x: 0px; y: 0px;
+                                                width: parent.width * clamp(root.system-volume, 0.0, 1.0);
+                                                height: parent.height;
+                                                border-radius: 3px;
+                                                background: AuraTheme.accent-primary;
+                                            }
+                                        }
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            pointer-event(ev) => {
+                                                if (ev.kind == PointerEventKind.down || (ev.kind == PointerEventKind.move && self.pressed)) {
+                                                    root.set-system-volume(clamp(self.mouse-x / max(1px, parent.width), 0.0, 1.0));
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Text { width: 34px; text: round(root.system-volume * 100) + "%"; color: AuraTheme.text-secondary; font-size: 11px; horizontal-alignment: right; vertical-alignment: center; }
+                                }
+
+                                // Brightness Row
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Glyph { width: 16px; text: "\u{E706}"; font-size: 13px; color: #fbbf24; }
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                        height: 22px;
+                                        Rectangle {
+                                            y: (parent.height - self.height) / 2;
+                                            width: parent.width;
+                                            height: 6px;
+                                            border-radius: 3px;
+                                            background: AuraTheme.state-hover;
+                                            Rectangle {
+                                                x: 0px; y: 0px;
+                                                width: parent.width * clamp(root.system-brightness, 0.0, 1.0);
+                                                height: parent.height;
+                                                border-radius: 3px;
+                                                background: #fbbf24;
+                                            }
+                                        }
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            pointer-event(ev) => {
+                                                if (ev.kind == PointerEventKind.down || (ev.kind == PointerEventKind.move && self.pressed)) {
+                                                    root.system-brightness = clamp(self.mouse-x / max(1px, parent.width), 0.0, 1.0);
+                                                }
+                                                // EC-23: Only invoke WMI brightness on release/click to prevent process storm.
+                                                if (ev.kind == PointerEventKind.up) {
+                                                    root.set-system-brightness(root.system-brightness);
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Text { width: 34px; text: round(root.system-brightness * 100) + "%"; color: AuraTheme.text-secondary; font-size: 11px; horizontal-alignment: right; vertical-alignment: center; }
+                                }
+                            }
+                        }
+
+                        // Live Hardware Telemetry (#75, #76, #78)
+                        HorizontalLayout {
+                            height: 54px;
+                            spacing: 8px;
+
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                border-radius: 12px;
+                                background: AuraTheme.surface-primary;
+                                border-width: 1px;
+                                border-color: AuraTheme.border-subtle;
+                                VerticalLayout {
+                                    padding: 8px;
+                                    alignment: center;
+                                    Text { text: "CPU Load"; color: AuraTheme.text-tertiary; font-size: 10px; }
+                                    Text { text: root.sys-cpu-text; color: AuraTheme.text-primary; font-size: 13px; font-weight: 700; }
+                                }
+                            }
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                border-radius: 12px;
+                                background: AuraTheme.surface-primary;
+                                border-width: 1px;
+                                border-color: AuraTheme.border-subtle;
+                                VerticalLayout {
+                                    padding: 8px;
+                                    alignment: center;
+                                    Text { text: "Memory (RAM)"; color: AuraTheme.text-tertiary; font-size: 10px; }
+                                    Text { text: root.sys-ram-text; color: AuraTheme.text-primary; font-size: 12px; font-weight: 700; overflow: elide; }
+                                }
+                            }
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                border-radius: 12px;
+                                background: AuraTheme.surface-primary;
+                                border-width: 1px;
+                                border-color: AuraTheme.border-subtle;
+                                VerticalLayout {
+                                    padding: 8px;
+                                    alignment: center;
+                                    Text { text: "Power"; color: AuraTheme.text-tertiary; font-size: 10px; }
+                                    Text { text: root.sys-battery-text; color: AuraTheme.accent-primary; font-size: 12px; font-weight: 700; overflow: elide; }
+                                }
+                            }
+                        }
+
+                        // Quick System Actions (#80) with 2-step confirmation guard
+                        if root.confirm-power-action == 0 : HorizontalLayout {
+                            height: 56px;
+                            spacing: 8px;
+                            ControlTile { horizontal-stretch: 1; glyph: "\u{E72E}"; caption: "Lock"; clicked => { root.system-power-lock(); } }
+                            ControlTile { horizontal-stretch: 1; glyph: "\u{E708}"; caption: "Sleep"; clicked => { root.confirm-power-action = 1; } }
+                            ControlTile { horizontal-stretch: 1; glyph: "\u{E777}"; caption: "Restart"; clicked => { root.confirm-power-action = 2; } }
+                            ControlTile { horizontal-stretch: 1; glyph: "\u{E7E8}"; caption: "Shutdown"; clicked => { root.confirm-power-action = 3; } }
+                        }
+
+                        if root.confirm-power-action != 0 : Rectangle {
+                            height: 56px;
+                            border-radius: 14px;
+                            background: AuraTheme.status-error.with-alpha(0.16);
+                            border-width: 1px;
+                            border-color: AuraTheme.status-error.with-alpha(0.5);
+                            HorizontalLayout {
+                                padding-left: 14px;
+                                padding-right: 14px;
+                                spacing: 10px;
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: root.confirm-power-action == 1 ? "Confirm Sleep PC?" : (root.confirm-power-action == 2 ? "Confirm Restart PC?" : "Confirm Shutdown PC?");
+                                    color: AuraTheme.text-primary;
+                                    font-size: 13px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+                                Rectangle {
+                                    width: 68px; height: 30px; y: (parent.height - self.height) / 2;
+                                    border-radius: 8px; background: AuraTheme.state-hover;
+                                    Text { width: parent.width; height: parent.height; text: "Cancel"; color: AuraTheme.text-primary; font-size: 11px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                                    TouchArea { mouse-cursor: pointer; clicked => { root.confirm-power-action = 0; } }
+                                }
+                                Rectangle {
+                                    width: 78px; height: 30px; y: (parent.height - self.height) / 2;
+                                    border-radius: 8px; background: AuraTheme.status-error;
+                                    Text { width: parent.width; height: parent.height; text: "Confirm"; color: #ffffff; font-size: 11px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            let act = root.confirm-power-action;
+                                            root.confirm-power-action = 0;
+                                            if (act == 1) { root.system-power-sleep(); }
+                                            else if (act == 2) { root.system-power-restart(); }
+                                            else if (act == 3) { root.system-power-shutdown(); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

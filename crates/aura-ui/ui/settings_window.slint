@@ -1,0 +1,786 @@
+import { AuraTheme } from "theme.slint";
+import {
+    Badge, EmptyState, GlassCard, Glyph, PrimaryButton, SearchField, SecondaryButton,
+    SectionHeader, SettingsRow, Slider, Toggle
+} from "components.slint";
+
+component NavItem inherits Rectangle {
+    in property <string> glyph;
+    in property <string> label;
+    in property <bool> selected: false;
+    callback clicked();
+
+    accessible-role: button;
+    accessible-label: root.label;
+
+    height: 38px;
+    border-radius: AuraTheme.radius-md;
+    background: root.selected
+        ? AuraTheme.state-hover
+        : (ta.has-hover ? AuraTheme.state-subtle : transparent);
+    border-width: focus-scope.has-focus ? 2px : 0px;
+    border-color: AuraTheme.focus-ring;
+    animate background { duration: AuraTheme.motion-micro; }
+
+    Rectangle {
+        x: 0px;
+        y: (parent.height - self.height) / 2;
+        width: 3px;
+        height: root.selected ? 18px : 0px;
+        border-radius: 2px;
+        background: AuraTheme.accent-primary;
+        animate height { duration: AuraTheme.motion-hover; easing: ease-out; }
+    }
+
+    Glyph {
+        x: AuraTheme.space-16;
+        width: 18px;
+        height: parent.height;
+        text: root.glyph;
+        font-size: 15px;
+        color: root.selected ? AuraTheme.accent-primary : AuraTheme.text-secondary;
+    }
+
+    Text {
+        x: AuraTheme.space-40 + 4px;
+        height: parent.height;
+        vertical-alignment: center;
+        text: root.label;
+        font-size: AuraTheme.type-body;
+        font-weight: root.selected ? 600 : 400;
+        color: AuraTheme.text-primary;
+    }
+
+    focus-scope := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+        ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                focus-scope.focus();
+                root.clicked();
+            }
+        }
+    }
+}
+
+component ThemeCard inherits GlassCard {
+    in property <string> name;
+    in property <string> tag;
+    in property <brush> stage-bg;
+    in property <color> pill-color;
+    in property <color> accent-color;
+    in property <color> ink-color;
+    in property <bool> selected: false;
+    callback clicked();
+
+    accessible-role: button;
+    accessible-label: root.name;
+
+    height: 124px;
+    border-width: root.selected || focus-scope.has-focus ? 2px : 1px;
+    border-color: focus-scope.has-focus
+        ? AuraTheme.focus-ring
+        : (root.selected
+            ? AuraTheme.accent-primary
+            : (ta.has-hover ? AuraTheme.border-default : AuraTheme.border-subtle));
+    animate border-color { duration: AuraTheme.motion-micro; }
+
+    // Miniature desktop preview
+    Rectangle {
+        x: AuraTheme.space-8;
+        y: AuraTheme.space-8;
+        width: parent.width - 16px;
+        height: 76px;
+        border-radius: AuraTheme.radius-sm;
+        background: root.stage-bg;
+        clip: true;
+
+        // Mini Dynamic Island
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: AuraTheme.space-8;
+            width: 54px;
+            height: 12px;
+            border-radius: AuraTheme.radius-pill;
+            background: root.pill-color;
+            border-width: 1px;
+            border-color: root.ink-color.with-alpha(0.18);
+            Rectangle {
+                x: 6px;
+                y: 4px;
+                width: 4px;
+                height: 4px;
+                border-radius: 2px;
+                background: root.accent-color;
+            }
+        }
+
+        // Mini Glass Dock
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: parent.height - self.height - AuraTheme.space-8;
+            width: 76px;
+            height: 16px;
+            border-radius: AuraTheme.radius-sm;
+            background: root.pill-color;
+            border-width: 1px;
+            border-color: root.ink-color.with-alpha(0.18);
+            HorizontalLayout {
+                padding: 4px;
+                spacing: 4px;
+                alignment: center;
+                Rectangle { width: 8px; border-radius: 2px; background: root.accent-color; }
+                Rectangle { width: 8px; border-radius: 2px; background: root.ink-color.with-alpha(0.45); }
+                Rectangle { width: 8px; border-radius: 2px; background: root.ink-color.with-alpha(0.45); }
+                Rectangle { width: 8px; border-radius: 2px; background: root.ink-color.with-alpha(0.45); }
+            }
+        }
+    }
+
+    HorizontalLayout {
+        x: AuraTheme.space-12;
+        y: 90px;
+        width: parent.width - 24px;
+        height: 26px;
+        spacing: AuraTheme.space-8;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            Text {
+                text: root.name;
+                font-size: AuraTheme.type-label;
+                font-weight: root.selected ? 600 : 500;
+                color: AuraTheme.text-primary;
+                overflow: elide;
+            }
+        }
+
+        if root.selected : Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: 18px;
+            height: 18px;
+            border-radius: 9px;
+            background: AuraTheme.accent-primary;
+            Glyph {
+                width: parent.width;
+                height: parent.height;
+                text: "\u{E73E}";
+                font-size: 10px;
+                color: AuraTheme.accent-foreground;
+            }
+        }
+    }
+
+    focus-scope := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+        ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                focus-scope.focus();
+                root.clicked();
+            }
+        }
+    }
+}
+
+export component SettingsWindow inherits Window {
+    title: "AURA Desktop — Settings";
+    icon: @image-url("../assets/aura-logo.png");
+    default-font-family: AuraTheme.font-sans;
+    preferred-width: 920px;
+    preferred-height: 640px;
+    min-width: 760px;
+    min-height: 520px;
+    background: AuraTheme.background-primary;
+
+    in-out property <int> active-tab: 0;
+    in-out property <string> search-query: "";
+    in-out property <bool> confirm-reset: false;
+
+    in property <bool> island-enabled: true;
+    in property <float> glass-opacity: 0.90;
+    in property <bool> reduced-motion: false;
+    in property <string> config-path: "";
+    in property <int> skin-index: 0;
+    in property <float> glass-blur: 16.0;
+    in property <bool> animated-border: true;
+    in property <float> grain-strength: 0.08;
+    in property <int> effect-index: 0;
+    in property <float> effect-density: 0.55;
+    in property <float> effect-speed: 0.55;
+    in property <float> effect-opacity: 0.45;
+    in property <bool> lightning-enabled: false;
+    in property <bool> weather-enabled: false;
+    in property <string> weather-location: "Location not enabled";
+
+    callback set-island-enabled(bool);
+    callback select-theme(int);
+    callback set-glass-opacity(float);
+    callback select-skin(int);
+    callback set-glass-blur(float);
+    callback set-animated-border(bool);
+    callback set-grain-strength(float);
+    callback select-effect(int);
+    callback set-effect-density(float);
+    callback set-effect-speed(float);
+    callback set-effect-opacity(float);
+    callback set-lightning-enabled(bool);
+    callback set-weather-enabled(bool);
+    callback set-reduced-motion(bool);
+    callback reset-defaults();
+
+    HorizontalLayout {
+        // Left Navigation Rail
+        Rectangle {
+            width: 256px;
+            background: AuraTheme.background-primary;
+
+            VerticalLayout {
+                padding: AuraTheme.space-16;
+                padding-top: AuraTheme.space-20;
+                spacing: AuraTheme.space-8;
+
+                // Brand Identity Header
+                HorizontalLayout {
+                    padding-left: AuraTheme.space-8;
+                    padding-bottom: AuraTheme.space-12;
+                    spacing: AuraTheme.space-12;
+
+                    Rectangle {
+                        width: 40px;
+                        height: 40px;
+                        border-radius: AuraTheme.radius-md;
+                        background: @linear-gradient(140deg, AuraTheme.accent-primary 0%, AuraTheme.accent-secondary.darker(0.35) 100%);
+                        Rectangle {
+                            x: (parent.width - self.width) / 2;
+                            y: 11px;
+                            width: 22px;
+                            height: 7px;
+                            border-radius: AuraTheme.radius-pill;
+                            background: AuraTheme.surface-glass;
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 2px;
+                        Text {
+                            text: "AURA Desktop";
+                            color: AuraTheme.text-primary;
+                            font-size: AuraTheme.type-title;
+                            font-weight: 600;
+                        }
+                        Text {
+                            text: AuraTheme.theme-name;
+                            color: AuraTheme.text-secondary;
+                            font-size: AuraTheme.type-caption;
+                        }
+                    }
+                }
+
+                SearchField {
+                    placeholder: "Jump to section...";
+                    text <=> root.search-query;
+                    edited(q) => {
+                        if (q == "island" || q == "dynamic" || q == "hotkey") { root.active-tab = 1; }
+                        else if (q == "theme" || q == "color" || q == "glass" || q == "opacity") { root.active-tab = 2; }
+                        else if (q == "motion" || q == "about" || q == "a11y") { root.active-tab = 3; }
+                    }
+                }
+
+                Rectangle { height: AuraTheme.space-4; }
+
+                NavItem { glyph: "\u{E80F}"; label: "General"; selected: root.active-tab == 0; clicked => { root.active-tab = 0; root.confirm-reset = false; } }
+                NavItem { glyph: "\u{E7F4}"; label: "Dynamic Island"; selected: root.active-tab == 1; clicked => { root.active-tab = 1; root.confirm-reset = false; } }
+                NavItem { glyph: "\u{E790}"; label: "Personalization"; selected: root.active-tab == 2; clicked => { root.active-tab = 2; root.confirm-reset = false; } }
+                NavItem { glyph: "\u{E776}"; label: "Accessibility & About"; selected: root.active-tab == 3; clicked => { root.active-tab = 3; root.confirm-reset = false; } }
+
+                Rectangle { vertical-stretch: 1; }
+            }
+        }
+
+        // Hairline vertical divider
+        Rectangle { width: 1px; background: AuraTheme.border-subtle; }
+
+        // Scrollable Content Stage
+        Rectangle {
+            horizontal-stretch: 1;
+            background: AuraTheme.background-secondary;
+
+            Flickable {
+                width: parent.width;
+                height: parent.height;
+                content-height: stage.preferred-height;
+
+                stage := VerticalLayout {
+                    width: parent.width;
+                    padding: AuraTheme.space-32;
+                    padding-top: AuraTheme.space-24;
+                    spacing: AuraTheme.space-12;
+                    alignment: start;
+
+                    // TAB 0: GENERAL
+                    if root.active-tab == 0 : VerticalLayout {
+                        spacing: AuraTheme.space-12;
+
+                        Text { text: "General"; color: AuraTheme.text-primary; font-size: AuraTheme.type-h1; font-weight: 600; }
+                        Text { text: "Manage active desktop surfaces and local configuration storage."; color: AuraTheme.text-secondary; font-size: AuraTheme.type-body; }
+
+                        SectionHeader { title: "Desktop Surfaces"; }
+
+                        SettingsRow {
+                            glyph: "\u{E7F4}";
+                            title: "Dynamic Island";
+                            subtitle: "Floating interactive pill centered at the top of the display";
+                            Toggle {
+                                y: (parent.height - self.height) / 2;
+                                label: "Toggle Dynamic Island";
+                                checked: root.island-enabled;
+                                toggled(v) => { root.set-island-enabled(v); }
+                            }
+                        }
+
+                        SectionHeader { title: "Weather"; trailing: "Privacy consent"; }
+
+                        SettingsRow {
+                            glyph: "\u{E770}";
+                            title: "Current-location weather";
+                            subtitle: root.weather-location;
+                            Toggle {
+                                y: (parent.height - self.height) / 2;
+                                label: "Enable current-location weather";
+                                checked: root.weather-enabled;
+                                toggled(v) => { root.set-weather-enabled(v); }
+                            }
+                        }
+
+                        SectionHeader { title: "Configuration & Recovery"; }
+
+                        SettingsRow {
+                            glyph: "\u{E8B7}";
+                            title: "Local Settings File";
+                            subtitle: root.config-path;
+
+                            if !root.confirm-reset : SecondaryButton {
+                                y: (parent.height - self.height) / 2;
+                                glyph: "\u{E72C}";
+                                label: "Reset to defaults";
+                                clicked => { root.confirm-reset = true; }
+                            }
+
+                            if root.confirm-reset : HorizontalLayout {
+                                spacing: AuraTheme.space-8;
+                                SecondaryButton {
+                                    y: (parent.height - self.height) / 2;
+                                    label: "Cancel";
+                                    clicked => { root.confirm-reset = false; }
+                                }
+                                PrimaryButton {
+                                    y: (parent.height - self.height) / 2;
+                                    glyph: "\u{E74D}";
+                                    label: "Confirm Reset";
+                                    destructive: true;
+                                    clicked => {
+                                        root.confirm-reset = false;
+                                        root.reset-defaults();
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // TAB 1: DYNAMIC ISLAND
+                    if root.active-tab == 1 : VerticalLayout {
+                        spacing: AuraTheme.space-12;
+
+                        Text { text: "Dynamic Island"; color: AuraTheme.text-primary; font-size: AuraTheme.type-h1; font-weight: 600; }
+                        Text { text: "Ambient status pill, priority notification queue, and instant quick controls."; color: AuraTheme.text-secondary; font-size: AuraTheme.type-body; }
+
+                        SectionHeader { title: "Behavior"; }
+
+                        SettingsRow {
+                            glyph: "\u{E7F4}";
+                            title: "Show Dynamic Island";
+                            subtitle: "Click pill or press Alt+Space to expand; press Esc to collapse";
+                            Toggle {
+                                y: (parent.height - self.height) / 2;
+                                label: "Show Dynamic Island";
+                                checked: root.island-enabled;
+                                toggled(v) => { root.set-island-enabled(v); }
+                            }
+                        }
+
+                        SettingsRow {
+                            glyph: "\u{E740}";
+                            title: "Smart Fullscreen Auto-Hide";
+                            subtitle: "Automatically hides during D3D fullscreen games and presentations";
+                            Badge {
+                                y: (parent.height - self.height) / 2;
+                                glyph: "\u{E73E}";
+                                label: "Active";
+                                tone: AuraTheme.status-success;
+                            }
+                        }
+
+                        SectionHeader { title: "Global Keyboard Shortcuts"; }
+
+                        SettingsRow {
+                            glyph: "\u{E765}";
+                            title: "Toggle Dynamic Island";
+                            subtitle: "Expand or collapse from any application";
+                            Badge { y: (parent.height - self.height) / 2; label: "Alt + Space"; }
+                        }
+                    }
+
+                    // TAB 2: PERSONALIZATION
+                    if root.active-tab == 2 : VerticalLayout {
+                        spacing: AuraTheme.space-12;
+
+                        Text { text: "Personalization"; color: AuraTheme.text-primary; font-size: AuraTheme.type-h1; font-weight: 600; }
+                        Text { text: "Choose from six semantic themes and tune glass surface translucency."; color: AuraTheme.text-secondary; font-size: AuraTheme.type-body; }
+
+                        SectionHeader { title: "Themes"; trailing: "6 presets"; }
+
+                        HorizontalLayout {
+                            spacing: AuraTheme.space-12;
+                            ThemeCard {
+                                horizontal-stretch: 1;
+                                name: "Midnight Glass";
+                                tag: "Dark";
+                                stage-bg: @linear-gradient(150deg, #1e293b 0%, #090d16 100%);
+                                pill-color: #080a10;
+                                accent-color: #3b82f6;
+                                ink-color: #f5f7fa;
+                                selected: AuraTheme.theme-index == 0;
+                                clicked => { root.select-theme(0); }
+                            }
+                            ThemeCard {
+                                horizontal-stretch: 1;
+                                name: "Arctic Frost";
+                                tag: "Light";
+                                stage-bg: @linear-gradient(150deg, #dbeafe 0%, #f1f5f9 100%);
+                                pill-color: #ffffff;
+                                accent-color: #0284c7;
+                                ink-color: #0f172a;
+                                selected: AuraTheme.theme-index == 1;
+                                clicked => { root.select-theme(1); }
+                            }
+                            ThemeCard {
+                                horizontal-stretch: 1;
+                                name: "Aurora";
+                                tag: "Dark";
+                                stage-bg: @linear-gradient(150deg, #0f3d3e 0%, #0b172a 100%);
+                                pill-color: #08121f;
+                                accent-color: #14b8a6;
+                                ink-color: #f0fdfa;
+                                selected: AuraTheme.theme-index == 2;
+                                clicked => { root.select-theme(2); }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: AuraTheme.space-12;
+                            ThemeCard {
+                                horizontal-stretch: 1;
+                                name: "Pure Black";
+                                tag: "OLED";
+                                stage-bg: @linear-gradient(150deg, #27272a 0%, #09090b 100%);
+                                pill-color: #000000;
+                                accent-color: #f4f4f5;
+                                ink-color: #fafafa;
+                                selected: AuraTheme.theme-index == 3;
+                                clicked => { root.select-theme(3); }
+                            }
+                            ThemeCard {
+                                horizontal-stretch: 1;
+                                name: "Light Glass";
+                                tag: "Light";
+                                stage-bg: @linear-gradient(150deg, #eef2ff 0%, #f8fafc 100%);
+                                pill-color: #fafafc;
+                                accent-color: #4f46e5;
+                                ink-color: #18181b;
+                                selected: AuraTheme.theme-index == 4;
+                                clicked => { root.select-theme(4); }
+                            }
+                            ThemeCard {
+                                horizontal-stretch: 1;
+                                name: "Custom Theme";
+                                tag: "Accent";
+                                stage-bg: @linear-gradient(150deg, #3b1d70 0%, #140f24 100%);
+                                pill-color: #0e0b18;
+                                accent-color: #a78bfa;
+                                ink-color: #faf5ff;
+                                selected: AuraTheme.theme-index == 5;
+                                clicked => { root.select-theme(5); }
+                            }
+                        }
+
+                        SectionHeader { title: "Material & Shape"; trailing: "5 skins"; }
+
+                        HorizontalLayout {
+                            spacing: AuraTheme.space-12;
+                            ThemeCard {
+                                horizontal-stretch: 1;
+                                name: "Liquid Glass";
+                                tag: "Liquid";
+                                stage-bg: @linear-gradient(150deg, #6ee7f9 0%, #1e293b 100%);
+                                pill-color: #0b1220;
+                                accent-color: #38bdf8;
+                                ink-color: #f8fafc;
+                                selected: root.skin-index == 0;
+                                clicked => { root.select-skin(0); }
+                            }
+                            ThemeCard {
+                                horizontal-stretch: 1;
+                                name: "Frosted";
+                                tag: "Blur";
+                                stage-bg: @linear-gradient(150deg, #e0f2fe 0%, #94a3b8 100%);
+                                pill-color: #dbeafe;
+                                accent-color: #0284c7;
+                                ink-color: #0f172a;
+                                selected: root.skin-index == 1;
+                                clicked => { root.select-skin(1); }
+                            }
+                            ThemeCard {
+                                horizontal-stretch: 1;
+                                name: "Neumorphic";
+                                tag: "Soft";
+                                stage-bg: @linear-gradient(150deg, #e5e7eb 0%, #cbd5e1 100%);
+                                pill-color: #e5e7eb;
+                                accent-color: #64748b;
+                                ink-color: #334155;
+                                selected: root.skin-index == 2;
+                                clicked => { root.select-skin(2); }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: AuraTheme.space-12;
+                            ThemeCard {
+                                horizontal-stretch: 1;
+                                name: "Brushed Metal";
+                                tag: "Premium";
+                                stage-bg: @linear-gradient(150deg, #d1d5db 0%, #4b5563 100%);
+                                pill-color: #9ca3af;
+                                accent-color: #e5e7eb;
+                                ink-color: #111827;
+                                selected: root.skin-index == 3;
+                                clicked => { root.select-skin(3); }
+                            }
+                            ThemeCard {
+                                horizontal-stretch: 1;
+                                name: "Minimal";
+                                tag: "Text";
+                                stage-bg: @linear-gradient(150deg, #18181b 0%, #09090b 100%);
+                                pill-color: transparent;
+                                accent-color: #fafafa;
+                                ink-color: #fafafa;
+                                selected: root.skin-index == 4;
+                                clicked => { root.select-skin(4); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+
+                        SettingsRow {
+                            glyph: "\u{E790}";
+                            title: "Glass Blur";
+                            subtitle: "Adjust shadow depth and frosted material diffusion";
+                            Slider {
+                                y: (parent.height - self.height) / 2;
+                                label: "Glass blur";
+                                minimum: 0.0;
+                                maximum: 32.0;
+                                step: 1.0;
+                                value: root.glass-blur;
+                                value-text: round(root.glass-blur) + "px";
+                                changed(v) => { root.set-glass-blur(v); }
+                            }
+                        }
+
+                        SettingsRow {
+                            glyph: "\u{E8B1}";
+                            title: "Animated Border";
+                            subtitle: "Pulse the material rim with the active accent";
+                            Toggle {
+                                y: (parent.height - self.height) / 2;
+                                label: "Animated border";
+                                checked: root.animated-border;
+                                toggled(v) => { root.set-animated-border(v); }
+                            }
+                        }
+
+                        SettingsRow {
+                            glyph: "\u{E790}";
+                            title: "Surface Grain";
+                            subtitle: "Add a subtle tonal grain to avoid a perfectly flat surface";
+                            Slider {
+                                y: (parent.height - self.height) / 2;
+                                label: "Surface grain";
+                                minimum: 0.0;
+                                maximum: 0.25;
+                                step: 0.01;
+                                value: root.grain-strength;
+                                value-text: round(root.grain-strength * 100) + "%";
+                                changed(v) => { root.set-grain-strength(v); }
+                            }
+                        }
+
+                        SectionHeader { title: "Island Background Effect"; trailing: "Safe motion"; }
+
+                        SettingsRow {
+                            glyph: "\u{E790}";
+                            title: "Effect";
+                            subtitle: "Off, Bubbles, Thunderstorm, or Autumn Leaves";
+                            HorizontalLayout {
+                                height: 32px;
+                                spacing: AuraTheme.space-4;
+                                SecondaryButton { glyph: "\u{E711}"; label: "Off"; enabled: true; clicked => { root.select-effect(0); } }
+                                SecondaryButton { label: "Bubbles"; enabled: true; clicked => { root.select-effect(1); } }
+                                SecondaryButton { label: "Storm"; enabled: true; clicked => { root.select-effect(2); } }
+                                SecondaryButton { label: "Leaves"; enabled: true; clicked => { root.select-effect(3); } }
+                            }
+                        }
+
+                        SettingsRow {
+                            glyph: "\u{E790}";
+                            title: "Effect Density";
+                            subtitle: "Limit particle count for lower CPU and GPU use";
+                            Slider { y: (parent.height - self.height) / 2; label: "Density"; minimum: 0.0; maximum: 1.0; step: 0.05; value: root.effect-density; value-text: round(root.effect-density * 100) + "%"; changed(v) => { root.set-effect-density(v); } }
+                        }
+
+                        SettingsRow {
+                            glyph: "\u{E9D9}";
+                            title: "Effect Speed";
+                            subtitle: "Reduced-motion mode pauses all ambient movement";
+                            Slider { y: (parent.height - self.height) / 2; label: "Speed"; minimum: 0.0; maximum: 1.0; step: 0.05; value: root.effect-speed; value-text: round(root.effect-speed * 100) + "%"; changed(v) => { root.set-effect-speed(v); } }
+                        }
+
+                        SettingsRow {
+                            glyph: "\u{E793}";
+                            title: "Effect Opacity";
+                            subtitle: "Keep ambient effects behind readable panel content";
+                            Slider { y: (parent.height - self.height) / 2; label: "Opacity"; minimum: 0.0; maximum: 1.0; step: 0.05; value: root.effect-opacity; value-text: round(root.effect-opacity * 100) + "%"; changed(v) => { root.set-effect-opacity(v); } }
+                        }
+
+                        SettingsRow {
+                            glyph: "\u{E706}";
+                            title: "Lightning Flash";
+                            subtitle: "One dim pulse no more than once every 4.6 seconds";
+                            Toggle { y: (parent.height - self.height) / 2; label: "Lightning flash"; checked: root.lightning-enabled; toggled(v) => { root.set-lightning-enabled(v); } }
+                        }
+
+                        SectionHeader { title: "Surface Translucency"; }
+
+                        SettingsRow {
+                            glyph: "\u{E790}";
+                            title: "Glass Opacity";
+                            subtitle: "Adjust background density of Dynamic Island";
+                            Slider {
+                                y: (parent.height - self.height) / 2;
+                                label: "Glass opacity";
+                                minimum: 0.40;
+                                maximum: 1.00;
+                                step: 0.05;
+                                value: root.glass-opacity;
+                                value-text: round(root.glass-opacity * 100) + "%";
+                                changed(v) => { root.set-glass-opacity(v); }
+                            }
+                        }
+                    }
+
+                    // TAB 3: ACCESSIBILITY & ABOUT
+                    if root.active-tab == 3 : VerticalLayout {
+                        spacing: AuraTheme.space-12;
+
+                        Text { text: "Accessibility & About"; color: AuraTheme.text-primary; font-size: AuraTheme.type-h1; font-weight: 600; }
+                        Text { text: "Motion preferences, keyboard navigation, and runtime information."; color: AuraTheme.text-secondary; font-size: AuraTheme.type-body; }
+
+                        SectionHeader { title: "Accessibility"; }
+
+                        SettingsRow {
+                            glyph: "\u{E916}";
+                            title: "Reduce Motion";
+                            subtitle: "Disable spring, morph, and icon magnification animations";
+                            Toggle {
+                                y: (parent.height - self.height) / 2;
+                                label: "Reduce motion";
+                                checked: root.reduced-motion;
+                                toggled(v) => { root.set-reduced-motion(v); }
+                            }
+                        }
+
+                        SettingsRow {
+                            glyph: "\u{E765}";
+                            title: "Keyboard & Screen Reader Support";
+                            subtitle: "Tab focuses controls with a 2px accent ring; Enter/Space activates; Esc collapses Island";
+                            Badge {
+                                y: (parent.height - self.height) / 2;
+                                glyph: "\u{E73E}";
+                                label: "Enabled";
+                                tone: AuraTheme.status-success;
+                            }
+                        }
+
+                        SectionHeader { title: "About AURA Desktop"; }
+
+                        GlassCard {
+                            HorizontalLayout {
+                                padding: AuraTheme.space-24;
+                                spacing: AuraTheme.space-20;
+
+                                Rectangle {
+                                    width: 64px;
+                                    height: 64px;
+                                    border-radius: AuraTheme.radius-lg;
+                                    background: @linear-gradient(140deg, AuraTheme.accent-primary 0%, AuraTheme.accent-secondary.darker(0.35) 100%);
+                                    Rectangle {
+                                        x: (parent.width - self.width) / 2;
+                                        y: 16px;
+                                        width: 34px;
+                                        height: 11px;
+                                        border-radius: AuraTheme.radius-pill;
+                                        background: AuraTheme.surface-glass;
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: AuraTheme.space-4;
+                                    HorizontalLayout {
+                                        spacing: AuraTheme.space-8;
+                                        Text {
+                                            text: "AURA Desktop";
+                                            color: AuraTheme.text-primary;
+                                            font-size: AuraTheme.type-h2;
+                                            font-weight: 600;
+                                        }
+                                        Badge { label: "v0.1.0"; }
+                                    }
+                                    Text {
+                                        text: "Native Rust + Slint + Win32 DWM desktop environment. Zero Electron, zero cloud dependency, zero background polling.";
+                                        color: AuraTheme.text-secondary;
+                                        font-size: AuraTheme.type-body-sm;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

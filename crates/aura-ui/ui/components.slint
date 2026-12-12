@@ -1,0 +1,913 @@
+import { AuraTheme } from "theme.slint";
+
+// 1. Glyph — Crisp centered Segoe MDL2 icon primitive.
+export component Glyph inherits Text {
+    font-family: AuraTheme.font-icon;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+}
+
+// 2. Badge — Non-color-only status pill (pairs icon + label + semantic tint).
+export component Badge inherits Rectangle {
+    in property <string> glyph: "";
+    in property <string> label: "";
+    in property <color> tone: AuraTheme.accent-primary;
+
+    height: 22px;
+    width: row.preferred-width + AuraTheme.space-16;
+    border-radius: AuraTheme.radius-pill;
+    background: root.tone.with-alpha(AuraTheme.is-light ? 0.14 : 0.18);
+    border-width: 1px;
+    border-color: root.tone.with-alpha(0.38);
+
+    row := HorizontalLayout {
+        alignment: center;
+        spacing: AuraTheme.space-4;
+        if root.glyph != "" : Glyph {
+            text: root.glyph;
+            font-size: AuraTheme.type-caption;
+            color: root.tone;
+        }
+        Text {
+            text: root.label;
+            font-size: AuraTheme.type-caption;
+            font-weight: 600;
+            color: AuraTheme.is-light ? AuraTheme.text-primary : root.tone.brighter(0.25);
+            vertical-alignment: center;
+        }
+    }
+}
+
+// 3. Tooltip — Level-3 floating label.
+export component Tooltip inherits Rectangle {
+    in property <string> text;
+
+    height: 26px;
+    width: lbl.preferred-width + AuraTheme.space-20;
+    border-radius: AuraTheme.radius-sm;
+    background: AuraTheme.surface-elevated;
+    border-width: 1px;
+    border-color: AuraTheme.border-default;
+    drop-shadow-blur: AuraTheme.elev-3-blur;
+    drop-shadow-color: AuraTheme.shadow-ambient;
+    drop-shadow-offset-y: 4px;
+
+    lbl := Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.text;
+        color: AuraTheme.text-primary;
+        font-size: AuraTheme.type-body-sm;
+        font-weight: 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// 4. GlassCard — Reusable translucent or elevated card container.
+export component GlassCard inherits Rectangle {
+    in property <bool> translucent: false;
+    border-radius: AuraTheme.radius-lg;
+    background: root.translucent ? AuraTheme.surface-glass : AuraTheme.surface-primary;
+    border-width: 1px;
+    border-color: root.translucent ? AuraTheme.border-default : AuraTheme.border-subtle;
+    @children
+}
+
+// 5. IconButton — Keyboard-focusable icon control with Default/Hover/Pressed/Focus/Disabled states.
+export component IconButton inherits Rectangle {
+    in property <string> glyph;
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> enabled: true;
+    in property <length> size: 32px;
+    callback clicked();
+
+    accessible-role: button;
+    accessible-label: root.label;
+
+    width: root.size;
+    height: root.size;
+    border-radius: root.size / 2;
+    opacity: root.enabled ? 1.0 : 0.42;
+    background: root.active
+        ? AuraTheme.accent-primary
+        : (ta.pressed && root.enabled
+            ? AuraTheme.state-pressed
+            : (ta.has-hover && root.enabled ? AuraTheme.state-hover : AuraTheme.state-subtle));
+    border-width: focus-scope.has-focus ? 2px : 1px;
+    border-color: focus-scope.has-focus
+        ? AuraTheme.focus-ring
+        : (root.active ? AuraTheme.accent-primary : AuraTheme.border-subtle);
+
+    animate background, border-color { duration: AuraTheme.motion-micro; easing: ease-out; }
+
+    Glyph {
+        width: parent.width;
+        height: parent.height;
+        text: root.glyph;
+        font-size: root.size * 0.44;
+        color: root.active ? AuraTheme.accent-foreground : AuraTheme.text-primary;
+    }
+
+    focus-scope := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (root.enabled && (event.text == Key.Return || event.text == " ")) {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+        ta := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: root.enabled ? pointer : default;
+            clicked => {
+                focus-scope.focus();
+                root.clicked();
+            }
+        }
+    }
+
+    if ta.has-hover && root.label != "" : Tooltip {
+        text: root.label;
+        x: (parent.width - self.width) / 2;
+        y: parent.height + 6px;
+    }
+}
+
+// 6. PrimaryButton — High-emphasis CTA button.
+export component PrimaryButton inherits Rectangle {
+    in property <string> glyph: "";
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <bool> destructive: false;
+    callback clicked();
+
+    accessible-role: button;
+    accessible-label: root.label;
+
+    property <color> base: root.destructive ? AuraTheme.status-error : AuraTheme.accent-primary;
+
+    height: 34px;
+    width: row.preferred-width + AuraTheme.space-24;
+    border-radius: AuraTheme.radius-sm;
+    opacity: root.enabled ? 1.0 : 0.42;
+    background: ta.pressed && root.enabled
+        ? root.base.darker(0.18)
+        : (ta.has-hover && root.enabled ? root.base.brighter(0.12) : root.base);
+    border-width: focus-scope.has-focus ? 2px : 0px;
+    border-color: AuraTheme.text-primary;
+    animate background { duration: AuraTheme.motion-micro; easing: ease-out; }
+
+    row := HorizontalLayout {
+        alignment: center;
+        spacing: AuraTheme.space-8;
+        if root.glyph != "" : Glyph {
+            text: root.glyph;
+            font-size: AuraTheme.type-label;
+            color: root.destructive ? #ffffff : AuraTheme.accent-foreground;
+        }
+        Text {
+            text: root.label;
+            font-size: AuraTheme.type-label;
+            font-weight: 600;
+            vertical-alignment: center;
+            color: root.destructive ? #ffffff : AuraTheme.accent-foreground;
+        }
+    }
+
+    focus-scope := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (root.enabled && (event.text == Key.Return || event.text == " ")) {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+        ta := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: root.enabled ? pointer : default;
+            clicked => {
+                focus-scope.focus();
+                root.clicked();
+            }
+        }
+    }
+
+    if ta.has-hover && root.label != "" : Tooltip {
+        text: root.label;
+        x: (parent.width - self.width) / 2;
+        y: parent.height + 6px;
+    }
+}
+
+// 7. SecondaryButton — Low-emphasis neutral button.
+export component SecondaryButton inherits Rectangle {
+    in property <string> glyph: "";
+    in property <string> label;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    accessible-role: button;
+    accessible-label: root.label;
+
+    height: 34px;
+    width: row.preferred-width + AuraTheme.space-24;
+    border-radius: AuraTheme.radius-sm;
+    opacity: root.enabled ? 1.0 : 0.42;
+    background: ta.pressed && root.enabled
+        ? AuraTheme.state-pressed
+        : (ta.has-hover && root.enabled ? AuraTheme.state-hover : AuraTheme.surface-secondary);
+    border-width: focus-scope.has-focus ? 2px : 1px;
+    border-color: focus-scope.has-focus ? AuraTheme.focus-ring : AuraTheme.border-default;
+    animate background, border-color { duration: AuraTheme.motion-micro; easing: ease-out; }
+
+    row := HorizontalLayout {
+        alignment: center;
+        spacing: AuraTheme.space-8;
+        if root.glyph != "" : Glyph {
+            text: root.glyph;
+            font-size: AuraTheme.type-label;
+            color: AuraTheme.text-primary;
+        }
+        Text {
+            text: root.label;
+            font-size: AuraTheme.type-label;
+            font-weight: 500;
+            vertical-alignment: center;
+            color: AuraTheme.text-primary;
+        }
+    }
+
+    focus-scope := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (root.enabled && (event.text == Key.Return || event.text == " ")) {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+        ta := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: root.enabled ? pointer : default;
+            clicked => {
+                focus-scope.focus();
+                root.clicked();
+            }
+        }
+    }
+
+    if ta.has-hover && root.label != "" : Tooltip {
+        text: root.label;
+        x: (parent.width - self.width) / 2;
+        y: parent.height + 6px;
+    }
+}
+
+// 8. Toggle — Accessible Windows 11 / Apple switch.
+export component Toggle inherits Rectangle {
+    in property <string> label: "Toggle";
+    in property <bool> checked: false;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+
+    accessible-role: checkbox;
+    accessible-label: root.label;
+    accessible-checked: root.checked;
+
+    width: 44px;
+    height: 24px;
+    border-radius: AuraTheme.radius-pill;
+    opacity: root.enabled ? 1.0 : 0.42;
+    background: root.checked ? AuraTheme.accent-primary : AuraTheme.state-subtle;
+    border-width: focus-scope.has-focus ? 2px : (root.checked ? 0px : 1px);
+    border-color: focus-scope.has-focus ? AuraTheme.focus-ring : AuraTheme.text-tertiary;
+    animate background, border-color { duration: AuraTheme.motion-micro; easing: ease-out; }
+
+    Rectangle {
+        property <length> knob: ta.pressed && root.enabled ? 16px : (ta.has-hover && root.enabled ? 15px : 14px);
+        x: root.checked ? parent.width - self.width - 5px : 5px;
+        y: (parent.height - self.height) / 2;
+        width: self.knob;
+        height: self.knob;
+        border-radius: self.knob / 2;
+        background: root.checked ? AuraTheme.accent-foreground : AuraTheme.text-secondary;
+        animate x { duration: AuraTheme.motion-panel; easing: cubic-bezier(0.22, 1.0, 0.36, 1.0); }
+        animate width, height { duration: AuraTheme.motion-micro; }
+    }
+
+    focus-scope := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (root.enabled && (event.text == Key.Return || event.text == " ")) {
+                root.toggled(!root.checked);
+                return accept;
+            }
+            return reject;
+        }
+        ta := TouchArea {
+            enabled: root.enabled;
+            mouse-cursor: root.enabled ? pointer : default;
+            clicked => {
+                focus-scope.focus();
+                root.toggled(!root.checked);
+            }
+        }
+    }
+}
+
+// 9. Slider — Continuous/stepped accessible slider with tabular readout.
+export component Slider inherits Rectangle {
+    in property <string> label: "Slider";
+    in property <float> minimum: 0.0;
+    in property <float> maximum: 100.0;
+    in property <float> step: 1.0;
+    in property <float> value: 50.0;
+    in property <string> value-text: "";
+    in property <bool> enabled: true;
+    callback changed(float);
+
+    property <float> ratio: clamp((root.value - root.minimum) / max(0.0001, root.maximum - root.minimum), 0.0, 1.0);
+
+    width: 220px;
+    height: 32px;
+    opacity: root.enabled ? 1.0 : 0.42;
+
+    HorizontalLayout {
+        spacing: AuraTheme.space-12;
+        alignment: center;
+
+        track-wrap := Rectangle {
+            horizontal-stretch: 1;
+            height: 32px;
+
+            // Track background
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: parent.width;
+                height: 6px;
+                border-radius: 3px;
+                background: AuraTheme.background-tertiary;
+                border-width: 1px;
+                border-color: AuraTheme.border-subtle;
+
+                // Active fill
+                Rectangle {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width * root.ratio;
+                    height: parent.height;
+                    border-radius: 3px;
+                    background: AuraTheme.accent-primary;
+                }
+            }
+
+            // Thumb
+            Rectangle {
+                property <length> thumb-d: ta.pressed ? 18px : (ta.has-hover ? 17px : 16px);
+                x: (parent.width - self.width) * root.ratio;
+                y: (parent.height - self.height) / 2;
+                width: self.thumb-d;
+                height: self.thumb-d;
+                border-radius: self.thumb-d / 2;
+                background: AuraTheme.surface-elevated;
+                border-width: focus-scope.has-focus ? 3px : 2px;
+                border-color: AuraTheme.accent-primary;
+                drop-shadow-blur: 6px;
+                drop-shadow-color: AuraTheme.shadow-ambient;
+                animate width, height { duration: AuraTheme.motion-micro; }
+            }
+
+            focus-scope := FocusScope {
+                enabled: root.enabled;
+                key-pressed(event) => {
+                    if (!root.enabled) { return reject; }
+                    if (event.text == Key.LeftArrow) {
+                        root.changed(max(root.minimum, root.value - root.step));
+                        return accept;
+                    }
+                    if (event.text == Key.RightArrow) {
+                        root.changed(min(root.maximum, root.value + root.step));
+                        return accept;
+                    }
+                    return reject;
+                }
+                ta := TouchArea {
+                    enabled: root.enabled;
+                    mouse-cursor: root.enabled ? pointer : default;
+                    pointer-event(ev) => {
+                        if (root.enabled && (ev.kind == PointerEventKind.down || (ev.kind == PointerEventKind.move && self.pressed))) {
+                            focus-scope.focus();
+                            let r = clamp(self.mouse-x / max(1px, parent.width), 0.0, 1.0);
+                            let raw = root.minimum + r * (root.maximum - root.minimum);
+                            let snapped = round(raw / max(0.001, root.step)) * max(0.001, root.step);
+                            root.changed(clamp(snapped, root.minimum, root.maximum));
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.value-text != "" : Text {
+            width: 48px;
+            text: root.value-text;
+            color: AuraTheme.text-secondary;
+            font-size: AuraTheme.type-numeric;
+            font-weight: 600;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// 10. SearchField — Tokenized search input with instant clear action.
+export component SearchField inherits Rectangle {
+    in property <string> placeholder: "Search settings...";
+    in-out property <string> text: "";
+    callback edited(string);
+
+    height: 36px;
+    border-radius: AuraTheme.radius-md;
+    background: AuraTheme.surface-secondary;
+    border-width: input.has-focus ? 2px : 1px;
+    border-color: input.has-focus ? AuraTheme.focus-ring : AuraTheme.border-subtle;
+    animate border-color { duration: AuraTheme.motion-micro; }
+
+    HorizontalLayout {
+        padding-left: AuraTheme.space-12;
+        padding-right: AuraTheme.space-8;
+        spacing: AuraTheme.space-8;
+
+        Glyph {
+            width: 16px;
+            text: "\u{E721}";
+            font-size: 13px;
+            color: AuraTheme.text-tertiary;
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+            if root.text == "" : Text {
+                width: parent.width;
+                height: parent.height;
+                text: root.placeholder;
+                color: AuraTheme.text-tertiary;
+                font-size: AuraTheme.type-body;
+                vertical-alignment: center;
+            }
+            input := TextInput {
+                width: parent.width;
+                height: parent.height;
+                text <=> root.text;
+                color: AuraTheme.text-primary;
+                font-size: AuraTheme.type-body;
+                vertical-alignment: center;
+                single-line: true;
+                edited => { root.edited(self.text); }
+            }
+        }
+
+        if root.text != "" : IconButton {
+            y: (parent.height - self.height) / 2;
+            size: 22px;
+            glyph: "\u{E711}";
+            label: "Clear search";
+            clicked => {
+                root.text = "";
+                root.edited("");
+            }
+        }
+    }
+}
+
+// 11. SectionHeader — Standardized uppercase/semibold group header.
+export component SectionHeader inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> trailing: "";
+    padding-top: AuraTheme.space-8;
+    padding-bottom: AuraTheme.space-4;
+
+    Text {
+        text: root.title;
+        color: AuraTheme.text-primary;
+        font-size: AuraTheme.type-h3;
+        font-weight: 600;
+    }
+    Rectangle { horizontal-stretch: 1; }
+    if root.trailing != "" : Text {
+        text: root.trailing;
+        color: AuraTheme.text-tertiary;
+        font-size: AuraTheme.type-caption;
+        vertical-alignment: center;
+    }
+}
+
+// 12. SettingsRow — Consistent Fluent card row with icon, title, subtitle, and trailing slot.
+export component SettingsRow inherits GlassCard {
+    in property <string> glyph;
+    in property <string> title;
+    in property <string> subtitle: "";
+
+    min-height: 66px;
+
+    HorizontalLayout {
+        padding-left: AuraTheme.space-20;
+        padding-right: AuraTheme.space-20;
+        padding-top: AuraTheme.space-12;
+        padding-bottom: AuraTheme.space-12;
+        spacing: AuraTheme.space-16;
+
+        Rectangle {
+            width: 34px;
+            height: 34px;
+            y: (parent.height - self.height) / 2;
+            border-radius: AuraTheme.radius-md;
+            background: AuraTheme.state-subtle;
+            Glyph {
+                width: parent.width;
+                height: parent.height;
+                text: root.glyph;
+                font-size: 16px;
+                color: AuraTheme.accent-primary;
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.title;
+                color: AuraTheme.text-primary;
+                font-size: AuraTheme.type-title;
+                font-weight: 600;
+            }
+            if root.subtitle != "" : Text {
+                text: root.subtitle;
+                color: AuraTheme.text-secondary;
+                font-size: AuraTheme.type-body-sm;
+                overflow: elide;
+            }
+        }
+
+        @children
+    }
+}
+
+// 13. ProgressIndicator — Determinate semantic progress bar.
+export component ProgressIndicator inherits Rectangle {
+    in property <float> progress: 0.0;
+    in property <color> tone: AuraTheme.accent-primary;
+
+    height: 4px;
+    border-radius: 2px;
+    background: AuraTheme.state-subtle;
+    clip: true;
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width * clamp(root.progress, 0.0, 1.0);
+        height: parent.height;
+        border-radius: 2px;
+        background: root.tone;
+        animate width { duration: AuraTheme.motion-micro; easing: linear; }
+    }
+}
+
+// 14. NotificationCard — Priority-differentiated notification (icon + badge + color).
+export component NotificationCard inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> body;
+    // 1=Low, 2=Normal, 3=High, 4=Urgent
+    in property <int> priority: 2;
+    in property <int> pending-count: 0;
+    callback dismiss();
+
+    property <color> tone: root.priority >= 4
+        ? AuraTheme.status-error
+        : (root.priority == 3 ? AuraTheme.status-warning : AuraTheme.status-info);
+    property <string> icon-glyph: root.priority >= 4
+        ? "\u{E7BA}"
+        : (root.priority == 3 ? "\u{E783}" : "\u{EA8F}");
+    property <string> priority-label: root.priority >= 4
+        ? "Urgent"
+        : (root.priority == 3 ? "High" : "");
+
+    padding-left: AuraTheme.space-16;
+    padding-right: AuraTheme.space-16;
+    spacing: AuraTheme.space-12;
+
+    Rectangle {
+        width: 38px;
+        Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: 38px;
+            height: 38px;
+            border-radius: 19px;
+            background: root.tone.with-alpha(0.18);
+            border-width: 1px;
+            border-color: root.tone.with-alpha(0.45);
+            Glyph {
+                width: parent.width;
+                height: parent.height;
+                text: root.icon-glyph;
+                font-size: 16px;
+                color: root.tone;
+            }
+        }
+    }
+
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 2px;
+
+        HorizontalLayout {
+            spacing: AuraTheme.space-8;
+            Text {
+                horizontal-stretch: 1;
+                text: root.title;
+                color: AuraTheme.text-primary;
+                font-size: AuraTheme.type-body;
+                font-weight: 600;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+            if root.priority-label != "" : Badge {
+                label: root.priority-label;
+                tone: root.tone;
+            }
+            if root.pending-count > 0 : Badge {
+                label: "+" + root.pending-count;
+                tone: AuraTheme.accent-primary;
+            }
+        }
+
+        Text {
+            text: root.body;
+            color: AuraTheme.text-secondary;
+            font-size: AuraTheme.type-body-sm;
+            overflow: elide;
+        }
+    }
+
+    Rectangle {
+        width: 28px;
+        IconButton {
+            y: (parent.height - self.height) / 2;
+            size: 28px;
+            glyph: "\u{E711}";
+            label: "Dismiss notification";
+            clicked => { root.dismiss(); }
+        }
+    }
+}
+
+// 15. FloatingPanel — Standardized header + close behavior for all floating productivity modules.
+export component FloatingPanel inherits GlassCard {
+    in property <string> glyph: "\u{E7F4}";
+    in property <string> title: "Panel";
+    in property <string> subtitle: "";
+    callback close-requested();
+
+    translucent: true;
+    border-radius: AuraTheme.radius-xl;
+    drop-shadow-blur: AuraTheme.elev-4-blur;
+    drop-shadow-color: AuraTheme.shadow-strong;
+    drop-shadow-offset-y: 8px;
+
+    VerticalLayout {
+        padding: AuraTheme.space-16;
+        spacing: AuraTheme.space-12;
+
+        HorizontalLayout {
+            spacing: AuraTheme.space-12;
+            Glyph {
+                width: 20px;
+                text: root.glyph;
+                font-size: 16px;
+                color: AuraTheme.accent-primary;
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                Text {
+                    text: root.title;
+                    color: AuraTheme.text-primary;
+                    font-size: AuraTheme.type-title;
+                    font-weight: 600;
+                }
+                if root.subtitle != "" : Text {
+                    text: root.subtitle;
+                    color: AuraTheme.text-secondary;
+                    font-size: AuraTheme.type-caption;
+                }
+            }
+            IconButton {
+                size: 28px;
+                glyph: "\u{E711}";
+                label: "Close panel";
+                clicked => { root.close-requested(); }
+            }
+        }
+
+        Rectangle { height: 1px; background: AuraTheme.border-subtle; }
+        @children
+    }
+}
+
+// 16. EmptyState / 17. LoadingState / 18. ErrorState
+export component EmptyState inherits GlassCard {
+    in property <string> glyph: "\u{E721}";
+    in property <string> title: "Nothing here yet";
+    in property <string> description: "";
+
+    min-height: 140px;
+    VerticalLayout {
+        padding: AuraTheme.space-24;
+        spacing: AuraTheme.space-8;
+        alignment: center;
+        Glyph {
+            text: root.glyph;
+            font-size: 24px;
+            color: AuraTheme.text-tertiary;
+        }
+        Text {
+            text: root.title;
+            color: AuraTheme.text-primary;
+            font-size: AuraTheme.type-title;
+            font-weight: 600;
+            horizontal-alignment: center;
+        }
+        if root.description != "" : Text {
+            text: root.description;
+            color: AuraTheme.text-secondary;
+            font-size: AuraTheme.type-body-sm;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+}
+
+export component LoadingState inherits GlassCard {
+    in property <string> label: "Loading...";
+    in property <float> progress: 0.35;
+
+    min-height: 96px;
+    VerticalLayout {
+        padding: AuraTheme.space-20;
+        spacing: AuraTheme.space-12;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: AuraTheme.text-secondary;
+            font-size: AuraTheme.type-body-sm;
+            horizontal-alignment: center;
+        }
+        ProgressIndicator { progress: root.progress; }
+    }
+}
+
+export component ErrorState inherits GlassCard {
+    in property <string> title: "Unable to complete action";
+    in property <string> detail: "";
+    callback retry();
+
+    border-color: AuraTheme.status-error.with-alpha(0.45);
+    min-height: 112px;
+    VerticalLayout {
+        padding: AuraTheme.space-20;
+        spacing: AuraTheme.space-8;
+        HorizontalLayout {
+            spacing: AuraTheme.space-8;
+            Glyph { text: "\u{E783}"; font-size: 16px; color: AuraTheme.status-error; }
+            Text {
+                text: root.title;
+                color: AuraTheme.text-primary;
+                font-size: AuraTheme.type-title;
+                font-weight: 600;
+            }
+        }
+        if root.detail != "" : Text {
+            text: root.detail;
+            color: AuraTheme.text-secondary;
+            font-size: AuraTheme.type-body-sm;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            alignment: end;
+            SecondaryButton {
+                glyph: "\u{E72C}";
+                label: "Retry";
+                clicked => { root.retry(); }
+            }
+        }
+    }
+}
+
+// 19-26. Domain component primitives ready for Phase 3-5 modules (zero duplicate styling):
+export component IslandContainer inherits Rectangle {
+    border-radius: AuraTheme.radius-xxl;
+    background: AuraTheme.surface-glass;
+    border-width: 1px;
+    border-color: AuraTheme.border-default;
+    clip: true;
+    @children
+}
+
+export component DockContainer inherits Rectangle {
+    border-radius: AuraTheme.radius-xl;
+    background: AuraTheme.surface-glass;
+    border-width: 1px;
+    border-color: AuraTheme.border-default;
+    @children
+}
+
+export component Popover inherits GlassCard {
+    translucent: true;
+    drop-shadow-blur: AuraTheme.elev-3-blur;
+    drop-shadow-color: AuraTheme.shadow-ambient;
+    drop-shadow-offset-y: 6px;
+    @children
+}
+
+export component ContextMenu inherits Popover {
+    VerticalLayout {
+        padding: AuraTheme.space-4;
+        @children
+    }
+}
+
+export component WidgetCard inherits GlassCard {
+    in property <string> title;
+    in property <string> value;
+    VerticalLayout {
+        padding: AuraTheme.space-16;
+        spacing: AuraTheme.space-4;
+        Text { text: root.title; color: AuraTheme.text-secondary; font-size: AuraTheme.type-caption; }
+        Text { text: root.value; color: AuraTheme.text-primary; font-size: AuraTheme.type-h2; font-weight: 600; }
+    }
+}
+
+export component MediaPlayer inherits GlassCard {
+    in property <string> track: "No active media";
+    in property <string> artist: "Play audio in any Windows app";
+    in property <bool> playing: false;
+    callback play-pause();
+    HorizontalLayout {
+        padding: AuraTheme.space-12;
+        spacing: AuraTheme.space-12;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            Text { text: root.track; color: AuraTheme.text-primary; font-size: AuraTheme.type-body; font-weight: 600; overflow: elide; }
+            Text { text: root.artist; color: AuraTheme.text-secondary; font-size: AuraTheme.type-caption; overflow: elide; }
+        }
+        IconButton {
+            glyph: root.playing ? "\u{E769}" : "\u{E768}";
+            label: root.playing ? "Pause" : "Play";
+            clicked => { root.play-pause(); }
+        }
+    }
+}
+
+export component FileItem inherits GlassCard {
+    in property <string> name;
+    in property <string> meta;
+    HorizontalLayout {
+        padding: AuraTheme.space-12;
+        spacing: AuraTheme.space-12;
+        Glyph { width: 18px; text: "\u{E8A5}"; font-size: 15px; color: AuraTheme.accent-primary; }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            Text { text: root.name; color: AuraTheme.text-primary; font-size: AuraTheme.type-body; overflow: elide; }
+            Text { text: root.meta; color: AuraTheme.text-tertiary; font-size: AuraTheme.type-caption; }
+        }
+    }
+}
+
+export component ClipboardItem inherits GlassCard {
+    in property <string> preview;
+    in property <string> category: "Text";
+    HorizontalLayout {
+        padding: AuraTheme.space-12;
+        spacing: AuraTheme.space-12;
+        Text { horizontal-stretch: 1; text: root.preview; color: AuraTheme.text-primary; font-size: AuraTheme.type-body-sm; overflow: elide; }
+        Badge { label: root.category; }
+    }
+}
+
+export component NoteCard inherits GlassCard {
+    in property <string> title;
+    in property <string> snippet;
+    VerticalLayout {
+        padding: AuraTheme.space-12;
+        spacing: AuraTheme.space-4;
+        Text { text: root.title; color: AuraTheme.text-primary; font-size: AuraTheme.type-title; font-weight: 600; overflow: elide; }
+        Text { text: root.snippet; color: AuraTheme.text-secondary; font-size: AuraTheme.type-body-sm; overflow: elide; }
+    }
+}

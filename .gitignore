@@ -1,0 +1,32 @@
+# Rust / Cargo build artifacts (keep release binary for README download link)
+/target/*
+!/target/release/
+/target/release/*
+!/target/release/aura-desktop.exe
+
+# Packaging & local tool artifacts
+/dist/
+/.mcig/
+/graphify-out/
+**/*.rs.bk
+*.pdb
+*.dmp
+*.log
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# IDEs & Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS generated files
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store

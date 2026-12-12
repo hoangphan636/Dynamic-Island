@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="412" height="192" viewBox="0 0 412 192">
+  <defs>
+    <linearGradient id="rain" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#CDEAFF" stop-opacity=".75"/>
+      <stop offset="1" stop-color="#9BCBFF" stop-opacity=".08"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke="url(#rain)" stroke-linecap="round" stroke-width="1.2">
+    <path d="M18 18l-8 31M54 4l-10 38M82 24l-9 34M118 6l-11 44M146 34l-9 36M188 10l-12 46M218 26l-9 38M258 2l-12 48M298 18l-9 35M338 8l-12 43M376 20l-9 38M402 2l-10 41"/>
+  </g>
+  <g fill="url(#rain)" opacity=".78">
+    <ellipse cx="28" cy="176" rx="9" ry="2"/>
+    <ellipse cx="116" cy="168" rx="7" ry="1.8"/>
+    <ellipse cx="214" cy="180" rx="10" ry="2.2"/>
+    <ellipse cx="352" cy="172" rx="8" ry="1.8"/>
+  </g>
+</svg>

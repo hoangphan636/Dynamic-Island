@@ -1,0 +1,33 @@
+[package]
+name = "aura-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "aura-desktop"
+path = "src/main.rs"
+
+[[bin]]
+name = "aura-ctl"
+path = "src/bin/aura_ctl.rs"
+
+[dependencies]
+aura-core = { workspace = true }
+aura-settings = { workspace = true }
+aura-ui = { workspace = true }
+aura-windows = { workspace = true }
+image = { workspace = true }
+raw-window-handle = { workspace = true }
+slint = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+tray-icon = { workspace = true }
+serde_json = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true }
+windows-sys = { workspace = true }
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"

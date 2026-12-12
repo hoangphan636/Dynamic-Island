@@ -1,21 +1,37 @@
 <div align="center">
 
-<img src="crates/aura-ui/assets/aura-logo.png" alt="AURA Desktop Logo" width="88" />
+<img src="crates/aura-ui/assets/aura-logo.png" alt="AURA Desktop Logo" width="96" />
 
 # ✨ AURA Desktop
 
-**A native Windows Dynamic Island & macOS-inspired Glass Dock — crafted in Rust and Slint.**
+### Native Windows Dynamic Island & Glass Dock — Built with Rust & Slint
 
+*Fluid, glanceable ambient controls and a macOS-inspired floating dock for Windows 10/11 — zero Electron, zero bloat, 100% native performance.*
+
+[![GitHub Stars](https://img.shields.io/github/stars/hoangphan636/Dynamic-Island?style=for-the-badge&logo=github&color=F59E0B)](https://github.com/hoangphan636/Dynamic-Island/stargazers)
+[![GitHub Forks](https://img.shields.io/github/forks/hoangphan636/Dynamic-Island?style=for-the-badge&logo=github&color=6366F1)](https://github.com/hoangphan636/Dynamic-Island/network/members)
+[![Last Commit](https://img.shields.io/github/last-commit/hoangphan636/Dynamic-Island?style=for-the-badge&color=10B981)](https://github.com/hoangphan636/Dynamic-Island/commits/main)
 [![Rust](https://img.shields.io/badge/Rust-2024%20Edition-000000?style=for-the-badge&logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![Slint](https://img.shields.io/badge/UI-Slint%201.19-2379F4?style=for-the-badge)](https://slint.dev/)
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?style=for-the-badge&logo=windows&logoColor=white)](#download)
+[![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white)](#download)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge)](LICENSE)
 
 <br />
 
-### ⬇️ [Download `aura-desktop.exe` (Windows x64 Release — ~16 MB)](./target/release/aura-desktop.exe)
+<p align="center">
+  <a href="#-download"><strong>⬇️ Download .exe</strong></a> ·
+  <a href="#-live-demo"><strong>🎬 Live Demo</strong></a> ·
+  <a href="#-why-aura-desktop"><strong>⚡ Why AURA?</strong></a> ·
+  <a href="#-features"><strong>✨ Features</strong></a> ·
+  <a href="#-build-from-source"><strong>🛠️ Build</strong></a> ·
+  <a href="docs/ROADMAP.md"><strong>🗺️ Roadmap</strong></a>
+</p>
 
-*Zero installer required · Single portable native executable · Built with LTO & stripped symbols*
+<br />
+
+### ⬇️ [Download `aura-desktop.exe` (Windows x64 Portable — ~16 MB)](./target/release/aura-desktop.exe)
+
+*No installer · No Electron · No telemetry · Double-click and run*
 
 <br />
 
@@ -25,51 +41,57 @@
 
 ---
 
-## Live Demo
+## 🎬 Live Demo
 
 <div align="center">
 
 <img src="docs/assets/aura-demo.gif" alt="AURA Desktop Dynamic Island Live Demo" width="828" />
 
-*Hovering and interacting with the native Rust + Slint Dynamic Island overlay on Windows*
+*Real-time capture of the native Rust + Slint Dynamic Island overlay running on Windows*
 
 </div>
 
 ---
 
-## Why AURA Desktop?
+## ⚡ Why AURA Desktop?
 
-AURA Desktop brings fluid, glanceable ambient controls and a translucent floating dock to Windows without Electron overhead. Built directly on **Rust**, **Slint**, and native **Win32 APIs**, it stays lightweight, responsive, and local-first.
+Most desktop widgets ship an entire Chromium browser just to draw a pill on your screen. **AURA Desktop** is engineered from the ground up in **Rust + Slint + native Win32 APIs**.
 
-### Key Highlights
-
-| Feature | What It Does |
-| :--- | :--- |
-| **Dynamic Island** | Floating top-center translucent glass pill with **Idle**, **Hover**, **Expanded**, and **Notification** states, priority notification queueing, smooth transitions, and reduced-motion support. |
-| **Movable & Edge-Snapping** | Drag the frameless overlay across single or multi-monitor setups; automatically snaps to work-area edges and restores its last saved position. |
-| **Glass Dock** | macOS-inspired floating dock with hover magnification, tooltips, separators, and shell-free native app launching positioned cleanly above the Windows Taskbar (Mode A Companion). |
-| **Native Windows Integration** | Direct Win32 integration for media controls, audio endpoints, power/system telemetry, system tray menu, single-instance mutex guard, and graceful shutdown. |
-| **Local-First Atomic Settings** | Validated JSON persistence at `%APPDATA%\AuraDesktop\config\settings.json` with atomic write-and-swap, TOML migration compatibility, JSON/TOML import & export, and corrupt-file resilience. |
-| **Companion CLI (`aura-ctl`)** | Scriptable control binary alongside `aura-desktop` for automation and diagnostics. |
+| | ✨ AURA Desktop | Typical Electron Widgets |
+| :--- | :---: | :---: |
+| **Runtime** | **Native Rust + Slint** | Bundled Chromium + Node.js |
+| **Distribution** | **Single portable `.exe` (~16 MB)** | 150–300+ MB installer |
+| **Windows Integration** | **Direct Win32 / WinRT APIs** | Heavy JS bridge wrappers |
+| **Privacy & Telemetry** | **100% Local-First (Zero telemetry)** | Often phones home |
+| **Config Safety** | **Atomic write-and-swap JSON + TOML** | Unprotected flat files |
+| **Automation** | **Built-in `aura-ctl` CLI** | Rarely included |
 
 ---
 
-## Download
+## ✨ Features
 
-Get the pre-built Windows release executable directly from this repository:
-
-- **Direct Download:** [`target/release/aura-desktop.exe`](./target/release/aura-desktop.exe)
-
-### Quick Run
-1. Download [`aura-desktop.exe`](./target/release/aura-desktop.exe).
-2. Double-click to launch (or run `.\target\release\aura-desktop.exe` in PowerShell).
-3. Access quick actions and exit controls from the **Windows System Tray** icon.
+- **🏝️ Dynamic Island Overlay** — Floating translucent glass pill with **Idle**, **Hover**, **Expanded**, and **Notification** states, priority notification queue, smooth transitions, and reduced-motion accessibility.
+- **🧲 Movable & Multi-Monitor Edge Snapping** — Drag the frameless overlay across any display; snaps cleanly to work-area edges and remembers its last position.
+- **🪟 macOS-Inspired Glass Dock** — Floating translucent dock with hover magnification, crisp tooltips, separators, and shell-free native app launching above the Windows Taskbar (Mode A Companion).
+- **🎵 Native Windows Media, Audio & System Controls** — Direct Win32/WinRT integration for media playback, audio endpoints, power/system telemetry, system tray menu, single-instance mutex guard, and graceful shutdown.
+- **🛡️ Local-First Atomic Settings** — Validated JSON config at `%APPDATA%\AuraDesktop\config\settings.json` with atomic write-and-swap, TOML migration, JSON/TOML import & export, and corrupt-file recovery.
+- **⌨️ Scriptable Companion CLI (`aura-ctl`)** — Control and inspect AURA Desktop from terminals, scripts, or hotkeys.
 
 ---
 
-## Workspace Architecture
+## ⬇️ Download & Quick Start (30 Seconds)
 
-AURA Desktop is organized as a modular 5-crate Rust workspace:
+1. **Download** [`target/release/aura-desktop.exe`](./target/release/aura-desktop.exe) directly from this repository.
+2. **Run** `aura-desktop.exe` (double-click or run `.\aura-desktop.exe` in PowerShell).
+   > **Note on Windows SmartScreen:** Because this open-source binary is currently unsigned, Windows may show a SmartScreen prompt on first launch. Click **More info → Run anyway**, or build directly from source below.
+3. **Control** via the **Windows System Tray** icon or drag the Dynamic Island to your preferred screen edge.
+
+---
+
+## 🏗️ Workspace Architecture
+
+<details>
+<summary><strong>Click to expand the 5-crate Rust workspace layout</strong></summary>
 
 ```text
 crates/
@@ -80,15 +102,14 @@ crates/
 └── aura-app        # Application runtime, lifecycle & binaries (aura-desktop, aura-ctl)
 ```
 
+</details>
+
 ---
 
-## Build from Source
+## 🛠️ Build from Source
 
-### Prerequisites
-- **Windows 10 / 11** (x64)
-- **Rust toolchain** (Edition 2024 compatible)
-
-### Commands
+<details>
+<summary><strong>Prerequisites & Cargo commands (Windows 10/11 + Rust Edition 2024)</strong></summary>
 
 ```powershell
 # Type-check the entire workspace
@@ -107,9 +128,11 @@ cargo run -p aura-app -- --smoke-test
 cargo build --release -p aura-app
 ```
 
+</details>
+
 ---
 
-## Documentation
+## 📚 Documentation & Roadmap
 
 - [Architecture & Design](docs/ARCHITECTURE.md)
 - [Design System](docs/DESIGN_SYSTEM.md)
@@ -118,6 +141,16 @@ cargo build --release -p aura-app
 
 ---
 
-## License
+## 🤝 Contributing & Support
 
-Released under the **MIT License**.
+If **AURA Desktop** makes your Windows setup cleaner and faster:
+
+- ⭐ **Star this repository** to help others discover it and follow upcoming releases!
+- 🐛 **Open an Issue** for bug reports or feature ideas.
+- 🔧 **Submit a Pull Request** — contributions in Rust, Slint UI, and Win32 integration are always welcome.
+
+<div align="center">
+
+Released under the **MIT License** · Made with ❤️ in Rust & Slint
+
+</div>
